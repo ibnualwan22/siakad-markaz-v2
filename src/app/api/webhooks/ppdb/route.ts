@@ -58,11 +58,28 @@ export async function POST(req: NextRequest) {
 
       const validDufahNames = new Set<string>();
 
-      let targetRiwayat = santri.riwayat?.find((r: any) => r.status === "ASSIGNED");
+      // Hanya terima riwayat dari Duf'ah yang sedang AKTIF di PPDB (dufah.isActive !== false),
+      // agar pendaftar Duf'ah mendatang (mis. Duf'ah 96 status PRE_LIST, isActive: false)
+      // tidak bocor masuk sebagai santri aktif SIAKAD dengan kamar lawasnya.
+      const activeDufahRiwayat = Array.isArray(santri.riwayat)
+        ? santri.riwayat.filter((r: any) => r.dufah?.isActive !== false)
+        : [];
 
-      // Fallback PRE_LIST
-      if (santri.riwayat && santri.riwayat[0]?.status === "PRE_LIST") {
-        targetRiwayat = santri.riwayat[0];
+      let targetRiwayat = activeDufahRiwayat.find((r: any) => r.status === "ASSIGNED");
+
+      // Fallback PRE_LIST HANYA pada Duf'ah yang sedang aktif (kasus Akbarnas B2)
+      if (!targetRiwayat && activeDufahRiwayat[0]?.status === "PRE_LIST") {
+        targetRiwayat = activeDufahRiwayat[0];
+      }
+
+      if (!targetRiwayat && santri.isAktif) {
+        return NextResponse.json({
+          success: true,
+          skipped: true,
+          message:
+            "Santri belum memiliki riwayat pada Duf'ah aktif (mis. pendaftaran Duf'ah mendatang); sinkronisasi ke SIAKAD dilewati.",
+          santriId: santri.nis,
+        });
       }
 
       let sakanName = targetRiwayat?.lemari?.kamar?.sakan?.nama;

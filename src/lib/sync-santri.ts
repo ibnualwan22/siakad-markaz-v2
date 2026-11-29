@@ -19,6 +19,7 @@ type ApiSantriResponse = {
     bulanKe?: number;
     dufah?: {
       nama?: string;
+      isActive?: boolean;
       tanggalBuka?: string;
       tanggalTutup?: string;
     } | null;
@@ -162,12 +163,12 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
     let newRiwayatCount = 0;
 
     // ===== 1. Sync Dufah table terlebih dahulu =====
-    // Collect all dufah names from PPDB data
+    // Collect all active dufah names from PPDB data (abaikan Duf'ah yang isActive === false)
     const validDufahNames = new Set<string>();
     const santriDufahMap = new Map<string, string>(); // santriNIS -> dufahNama from PPDB
     for (const santri of validSantri) {
       const assignedRiwayat = santri.riwayat?.find(
-        (r: any) => r.status === "ASSIGNED"
+        (r: any) => r.status === "ASSIGNED" && r.dufah?.isActive !== false
       );
       const dufahNama = assignedRiwayat?.dufah?.nama;
       if (dufahNama && dufahNama !== "-") {
@@ -192,14 +193,21 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
     }
 
     // ===== 2. Upsert semua santri ke SantriInternal =====
-    for (const santri of validSantri) {
-      // Prioritaskan ASSIGNED. Tapi jika tidak ada ASSIGNED di riwayat TERBARU,
-      // kita perbolehkan PRE_LIST untuk kasus Akbarnas B2 (dimana lemari blm di-assign ulang).
-      let targetRiwayat = santri.riwayat?.find((r: any) => r.status === "ASSIGNED");
+    const syncedActiveIds = new Set<string>();
 
-      // Jika riwayat terbaru di PPDB (index 0) adalah PRE_LIST, gunakan itu sbg ganti
-      if (santri.riwayat && santri.riwayat[0]?.status === "PRE_LIST") {
-        targetRiwayat = santri.riwayat[0];
+    for (const santri of validSantri) {
+      // Hanya proses riwayat pada Duf'ah yang sedang AKTIF di PPDB (dufah.isActive !== false).
+      // Mencegah santri lama/alumni yang daftar awal di Duf'ah mendatang (mis. Duf'ah 96 status
+      // PRE_LIST, isActive: false) masuk ke SIAKAD sambil menarik kamar lawas dari Duf'ah lalu.
+      const activeDufahRiwayat =
+        santri.riwayat?.filter((r: any) => r.dufah?.isActive !== false) ?? [];
+
+      // Prioritaskan ASSIGNED pada Duf'ah aktif. Jika tidak ada, izinkan PRE_LIST
+      // HANYA pada Duf'ah aktif (kasus Akbarnas B2 yg belum di-assign ulang lemari).
+      let targetRiwayat = activeDufahRiwayat.find((r: any) => r.status === "ASSIGNED");
+
+      if (!targetRiwayat && activeDufahRiwayat[0]?.status === "PRE_LIST") {
+        targetRiwayat = activeDufahRiwayat[0];
       }
 
       if (!targetRiwayat) continue;
@@ -267,16 +275,18 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
           lastSyncedAt: now,
         },
       });
+      syncedActiveIds.add(santri.nis as string);
       syncedCount++;
     }
 
     // ===== 2.5 Deactivate santri yang sudah tidak ada di PPDB (tidak aktif) =====
-    // ValidSantri berisi semua santri yang masih aktif di PPDB.
-    // Jika ada santri di lokal yang isAktif = true, tapi ID-nya tidak ada di validSantri, berarti dia sudah nonaktif.
+    // syncedActiveIds berisi semua santri yang lolos validasi aktif pada Duf'ah berjalan.
+    // Jika ada santri di lokal yang isAktif = true, tapi ID-nya tidak ada di syncedActiveIds, berarti dia sudah nonaktif
+    // (atau hanya baru terdaftar di Duf'ah mendatang yang belum aktif).
     // PENGECUALIAN: santri yang TIDAK DIKENAL PPDB sama sekali (mis. Bootcamp,
     // dibuat lokal tanpa NIS) jangan disentuh — mereka bukan urusan sync ini.
     // Bila daftar ALL gagal diambil (allNisInPpdb null), lewati langkah ini.
-    const activeSantriIdsInPpdb = new Set(validSantri.map(s => s.nis as string));
+    const activeSantriIdsInPpdb = syncedActiveIds;
 
     const localActiveSantri = await prisma.santriInternal.findMany({
       where: { isAktif: true },

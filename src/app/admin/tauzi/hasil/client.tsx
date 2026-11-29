@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Copy, FileSpreadsheet, LayoutGrid } from "lucide-react";
 import * as XLSX from "xlsx";
+import { formatWaByProgram } from "@/lib/tauzi-plotting";
 
 export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boolean }) {
   const [sesiList, setSesiList] = useState<any[]>([]);
@@ -181,6 +183,68 @@ export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boole
     }
   };
 
+  const copyTextToClipboard = async (text: string) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  };
+
+  const handleCopyWa = async (category: "LAMA" | "BARU") => {
+    if (!selectedSesi) {
+      toast.error("Pilih sesi tauzi' terlebih dahulu");
+      return;
+    }
+    try {
+      let sourceList = pesertaList;
+      // Jika sedang filter 1 program, ambil semua peserta sesi agar laporan WA lengkap per program
+      if (selectedProgram !== "") {
+        const res = await fetch(`/api/admin/tauzi/peserta?sesiTauziId=${selectedSesi}`);
+        if (res.ok) {
+          sourceList = await res.json();
+        }
+      }
+
+      const { text, totalSantri, totalPrograms } = formatWaByProgram(
+        sourceList.map((p) => ({
+          nama: p.santri?.nama || "-",
+          gender: p.santri?.gender || null,
+          bulanKe: p.santri?.bulanKe ?? 0,
+          kategori: p.santri?.kategori || null,
+          programNama:
+            p.programRekomendasi?.nama_indo ||
+            p.currentProgram?.nama_indo ||
+            p.program?.nama_indo ||
+            null,
+        })),
+        category
+      );
+
+      if (!text || totalSantri === 0) {
+        toast.error(
+          `Tidak ada data ${category === "LAMA" ? "Santri Lama" : "Santri Baru"} untuk disalin`
+        );
+        return;
+      }
+
+      await copyTextToClipboard(text);
+      toast.success(
+        `Laporan WA ${category === "LAMA" ? "Santri Lama" : "Santri Baru"} disalin (${totalSantri} santri • ${totalPrograms} program)`
+      );
+    } catch {
+      toast.error("Gagal menyalin laporan WA ke clipboard");
+    }
+  };
+
   if (loading) return <div>Loading...</div>;
 
   return (
@@ -190,12 +254,32 @@ export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boole
           <h1 className="text-2xl font-bold font-display" style={{ color: "var(--color-text)" }}>Laporan Hasil Tauzi'</h1>
           <p className="text-sm mt-1" style={{ color: "var(--color-text-subtle)" }}>Lihat rekapitulasi nilai dan rekomendasi program santri.</p>
         </div>
-        <button 
-          onClick={handleExport}
-          className="neu-button-primary font-bold text-sm px-5 py-2.5 rounded-xl flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white"
-        >
-          <FileSpreadsheet size={18} /> Export Excel
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => handleCopyWa("LAMA")}
+            className="font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors cursor-pointer"
+          >
+            <Copy size={15} /> Copy WA Santri Lama
+          </button>
+          <button
+            onClick={() => handleCopyWa("BARU")}
+            className="font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition-colors cursor-pointer"
+          >
+            <Copy size={15} /> Copy WA Santri Baru
+          </button>
+          <button
+            onClick={handleExport}
+            className="neu-button-primary font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white"
+          >
+            <FileSpreadsheet size={16} /> Export Excel
+          </button>
+          <Link
+            href="/admin/tauzi/pembagian-kelas"
+            className="font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
+          >
+            <LayoutGrid size={15} /> Pembagian Kelas
+          </Link>
+        </div>
       </div>
 
       <div className="mb-6 space-y-4">

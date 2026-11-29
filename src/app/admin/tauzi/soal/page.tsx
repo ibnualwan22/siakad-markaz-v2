@@ -51,7 +51,7 @@ export default function BankSoalPage() {
     try {
       const [sesiRes, progRes] = await Promise.all([
         fetch("/api/admin/tauzi/sesi"),
-        fetch("/api/admin/program") // Asumsikan endpoint ini ada
+        fetch("/api/admin/program?bypassFilter=true")
       ]);
       const sesiData = await sesiRes.json();
       const progData = await progRes.json();

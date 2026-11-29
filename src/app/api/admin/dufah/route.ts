@@ -37,10 +37,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const newDufah = await prisma.dufah.create({
-      data: {
-        nama,
-      },
+    const newDufah = await prisma.$transaction(async (tx) => {
+      const created = await tx.dufah.create({
+        data: {
+          nama,
+        },
+      });
+
+      // Setiap Duf'ah baru dibuat, otomatis nonaktifkan semua kelas non-deleted
+      // agar Manajemen Ruang Kelas rapi dan hanya aktif setelah ploting Tauzi'.
+      await tx.kelas.updateMany({
+        where: { isDeleted: false, isActive: true },
+        data: { isActive: false },
+      });
+
+      return created;
     });
 
     return NextResponse.json(newDufah, { status: 201 });

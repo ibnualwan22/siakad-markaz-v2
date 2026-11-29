@@ -136,6 +136,7 @@ const navigationGroups: NavGroup[] = [
       { href: "/admin/tauzi/soal", label: "Bank Soal Tauzi'", icon: Database, permissionId: "tauzi_soal", keywords: "soal penempatan" },
       { href: "/admin/tauzi/nilai", label: "Input Nilai Tahriri", icon: ClipboardEdit, permissionId: "tauzi_nilai", keywords: "muqobalah nilai" },
       { href: "/admin/tauzi/hasil", label: "Hasil Tauzi'", icon: ListChecks, permissionId: "tauzi_hasil", keywords: "rekomendasi program" },
+      { href: "/admin/tauzi/pembagian-kelas", label: "Pembagian Kelas", icon: LayoutGrid, permissionId: ["tauzi_hasil", "alokasi_kelas"], keywords: "ploting kelas tauzi wa excel hasil akhir" },
     ],
   },
   {

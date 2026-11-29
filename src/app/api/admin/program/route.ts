@@ -11,10 +11,17 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const bypassFilter = searchParams.get("bypassFilter") === "true";
   
-  // Periksa izin akses CBT ujian_usbu untuk bypass filter
+  // Periksa izin akses CBT / Divisi Tauzi' untuk bypass filter
   let hasCbtAccess = session?.role === "ADMIN";
   if (!hasCbtAccess && session && bypassFilter) {
-    hasCbtAccess = await hasAnyPermission("ujian_usbu", "tauzi_hasil", "tauzi_nilai", "tauzi");
+    hasCbtAccess = await hasAnyPermission(
+      "ujian_usbu",
+      "tauzi_sesi",
+      "tauzi_soal",
+      "tauzi_hasil",
+      "tauzi_nilai",
+      "tauzi"
+    );
   }
 
   // Jika dia bukan super admin (dan tidak punya izin bypass), filter program berdasarkan kewenangan mengajarnya

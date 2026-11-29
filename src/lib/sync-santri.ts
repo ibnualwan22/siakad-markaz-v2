@@ -460,10 +460,12 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
       }
     }
 
-    // ===== 4. Auto-toggle Akbarnas classes jika ada Dufah baru =====
+    // ===== 4. Auto-toggle Akbarnas & Nonaktifkan semua kelas saat Dufah baru =====
     // DETERMINISTIC TOGGLE: Jika ada Dufah baru (bukan rename), hindari "blind toggle"
     // Gunakan fakta: jika ada santri yg dilanjutkan (carry over), maka WAJIB Bulan 2.
     // Jika tidak ada yg dilanjutkan (Bulan 1 baru), maka WAJIB Bulan 1.
+    // Sekaligus nonaktifkan semua ruang kelas (isActive: false) agar tiap Dufah baru rapi,
+    // kecuali kelas Akbarnas yang sedang lanjut Bulan 2 (carry-over).
     if (missingDufahs.length > 0) {
       try {
         const akbarnasPrograms = await prisma.program.findMany({
@@ -473,23 +475,37 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
           select: { id: true },
         });
         const akbarnasIds = akbarnasPrograms.map((p) => p.id);
+        const isBulan2Baru = continuingAkbarnasCount > 0;
 
-        if (akbarnasIds.length > 0) {
-          const isBulan2Baru = continuingAkbarnasCount > 0;
-          await prisma.$transaction([
-            prisma.dufah.updateMany({
-              where: { nama: { in: missingDufahs } },
-              data: { akbarnasBulan: isBulan2Baru ? 2 : 1 },
-            }),
-            prisma.kelas.updateMany({
-              where: { programId: { in: akbarnasIds } },
-              data: { is_akbarnas_b2: isBulan2Baru },
-            }),
-          ]);
-        }
+        await prisma.$transaction([
+          ...(akbarnasIds.length > 0
+            ? [
+                prisma.dufah.updateMany({
+                  where: { nama: { in: missingDufahs } },
+                  data: { akbarnasBulan: isBulan2Baru ? 2 : 1 },
+                }),
+                prisma.kelas.updateMany({
+                  where: { programId: { in: akbarnasIds } },
+                  data: { is_akbarnas_b2: isBulan2Baru },
+                }),
+              ]
+            : []),
+          // Nonaktifkan kelas non-deleted untuk persiapan ploting Tauzi' Duf'ah baru
+          // (jika Akbarnas lanjut Bulan 2, biarkan kelas Akbarnas tetap aktif).
+          prisma.kelas.updateMany({
+            where: {
+              isDeleted: false,
+              isActive: true,
+              ...(isBulan2Baru && akbarnasIds.length > 0
+                ? { programId: { notIn: akbarnasIds } }
+                : {}),
+            },
+            data: { isActive: false },
+          }),
+        ]);
       } catch (err) {
         console.error(
-          "Gagal auto-toggle kelas Akbarnas saat sync Dufah",
+          "Gagal auto-toggle kelas Akbarnas / reset kelas aktif saat sync Dufah",
           err
         );
       }

@@ -402,6 +402,9 @@ export function AbsensiKelasClient({
   const [showAsistenModal, setShowAsistenModal] = useState(false);
   const [asistenTargetKelasId, setAsistenTargetKelasId] = useState("");
   const [isSaved, setIsSaved] = useState(false); // Indikator apakah absen sudah tersimpan
+  const [coTeachersAbsen, setCoTeachersAbsen] = useState<
+    { userId: string; nama: string; waktuMulai: string; waktuSelesai: string; isBadal: boolean; isAsisten: boolean }[]
+  >([]);
 
   // Fase 1: mode pemulihan draf + daftar draf tertunda + basis server per sesi/kelas
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
@@ -910,6 +913,8 @@ export function AbsensiKelasClient({
         }
 
         // Prioritas: data dari server > cache localStorage
+        setCoTeachersAbsen(Array.isArray(data.coTeachersAbsen) ? data.coTeachersAbsen : []);
+
         if (data.absenPengajarData) {
           setMateri(data.absenPengajarData.materi || "");
           if (isTeacher) {
@@ -2077,6 +2082,40 @@ export function AbsensiKelasClient({
                         </div>
                       )}
                     </div>
+
+                    {/* Info Rekan Pengajar Multi-Pengajar yang Sudah Absen pada Sesi & Kelas Ini */}
+                    {(() => {
+                      const others = userRole === "ADMIN"
+                        ? coTeachersAbsen
+                        : coTeachersAbsen.filter((t) => t.userId !== userId);
+                      if (others.length === 0) return null;
+                      return (
+                        <div className="rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-900 space-y-1">
+                          <p className="font-bold">
+                            {userRole === "ADMIN"
+                              ? "Pengajar yang sudah tercatat absen di sesi & kelas ini:"
+                              : "Rekan pengajar yang sudah absen di sesi & kelas ini:"}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {others.map((t) => (
+                              <span
+                                key={t.userId}
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-sky-200 font-semibold text-sky-800"
+                              >
+                                ✓ {t.nama}
+                                {t.waktuMulai && t.waktuMulai !== "-" ? ` (${t.waktuMulai}–${t.waktuSelesai})` : ""}
+                                {t.isBadal ? " • Badal" : t.isAsisten ? " • Asisten" : ""}
+                              </span>
+                            ))}
+                          </div>
+                          {userRole !== "ADMIN" && !isSaved && (
+                            <p className="text-[11px] text-sky-700">
+                              Absensi santri sudah terisi. Silakan lengkapi formulir kehadiran Anda di bawah lalu klik Simpan agar kehadiran Anda ikut tercatat.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {userRole === "ADMIN" && (
                       <div>

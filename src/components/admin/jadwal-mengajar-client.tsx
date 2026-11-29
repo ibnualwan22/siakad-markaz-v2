@@ -564,6 +564,12 @@ export function JadwalMengajarClient({
     }
 
     const conflictUserSesiSet = new Set(conflicts.map((c) => `${c.sesi}|${c.userId}`));
+    const primaryWaliByKelas = new Map<string, string>();
+    for (const ps of draftSesi) {
+      if (ps.sesi === "SESI_6" && !primaryWaliByKelas.has(ps.kelasId)) {
+        primaryWaliByKelas.set(ps.kelasId, ps.userId);
+      }
+    }
 
     for (const ps of draftSesi) {
       const entry = byTeacher.get(ps.userId);
@@ -575,8 +581,9 @@ export function JadwalMengajarClient({
         meta?.keterangan ||
         null;
       const isConflict = conflictUserSesiSet.has(`${ps.sesi}|${ps.userId}`);
+      const isPrimaryWali = ps.sesi === "SESI_6" && primaryWaliByKelas.get(ps.kelasId) === ps.userId;
       if (isConflict) entry.hasConflict = true;
-      if (ps.sesi === "SESI_6") {
+      if (isPrimaryWali) {
         entry.waliKelasNama = col?.nama || "Kelas";
       }
       entry.slots.push({
@@ -586,7 +593,7 @@ export function JadwalMengajarClient({
         targetLabel: col?.nama || "Kelas",
         mapelLabel,
         isProgramLevel: false,
-        isWaliSlot: ps.sesi === "SESI_6",
+        isWaliSlot: isPrimaryWali,
         isConflict,
       });
     }
@@ -772,11 +779,10 @@ export function JadwalMengajarClient({
     });
   };
 
-  // Pilih / toggle pengajar pada sel di draft
+  // Pilih / toggle pengajar pada sel di draft (multi-pengajar aktif untuk SEMUA sesi 1..8+)
   const handleSelectTeacherInEditor = (userId: string) => {
     if (!editingCell) return;
     const { col, sesi } = editingCell;
-    const sesiNum = getSesiNumber(sesi);
 
     if (editorMode === "PROGRAM" || col.kind === "PROGRAM") {
       // Multi-pengajar level 1 program
@@ -794,31 +800,18 @@ export function JadwalMengajarClient({
       return;
     }
 
-    // Mode Per Kelas
-    if (sesiNum <= 6) {
-      // Sesi 1..6: 1 pengajar utama per sel (klik ulang untuk kosongkan)
-      setDraftSesi((prev) => {
-        const isAlreadySelected = prev.some(
-          (p) => p.kelasId === col.id && p.sesi === sesi && p.userId === userId
+    // Mode Per Kelas: SEMUA sesi (termasuk Sesi 1..6) mendukung multi-pengajar (mis. 2 pengajar Hufadz/Arabiyah/Turats)
+    setDraftSesi((prev) => {
+      const exists = prev.some(
+        (p) => p.kelasId === col.id && p.sesi === sesi && p.userId === userId
+      );
+      if (exists) {
+        return prev.filter(
+          (p) => !(p.kelasId === col.id && p.sesi === sesi && p.userId === userId)
         );
-        const withoutSlot = prev.filter((p) => !(p.kelasId === col.id && p.sesi === sesi));
-        if (isAlreadySelected) return withoutSlot;
-        return [...withoutSlot, { kelasId: col.id, sesi, userId }];
-      });
-    } else {
-      // Sesi > 6: Multi-pengajar per kelas!
-      setDraftSesi((prev) => {
-        const exists = prev.some(
-          (p) => p.kelasId === col.id && p.sesi === sesi && p.userId === userId
-        );
-        if (exists) {
-          return prev.filter(
-            (p) => !(p.kelasId === col.id && p.sesi === sesi && p.userId === userId)
-          );
-        }
-        return [...prev, { kelasId: col.id, sesi, userId }];
-      });
-    }
+      }
+      return [...prev, { kelasId: col.id, sesi, userId }];
+    });
   };
 
   const clearCurrentCell = () => {
@@ -1429,22 +1422,23 @@ export function JadwalMengajarClient({
                               {/* Baris 2: Pengajar Per Kelas */}
                               {classTeachers.length > 0 && (
                                 <div className="flex flex-wrap items-center justify-center gap-1">
-                                  {classTeachers.map((t) => {
+                                  {classTeachers.map((t, tIdx) => {
                                     const teacherClashing = conflicts.some(
                                       (c) => c.sesi === row.sesi && c.userId === t.userId
                                     );
+                                    const isPrimaryWali = isSesi6 && tIdx === 0;
                                     return (
                                       <span
                                         key={t.userId}
                                         className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold leading-tight ${
                                           teacherClashing
                                             ? "bg-rose-600 text-white"
-                                            : isSesi6
+                                            : isPrimaryWali
                                               ? "bg-amber-100 text-amber-950 border border-amber-300"
                                               : "bg-white/90 text-slate-700 border border-slate-200/80"
                                         }`}
                                       >
-                                        {isSesi6 && (
+                                        {isPrimaryWali && (
                                           <Crown size={10} className="text-amber-600 shrink-0" />
                                         )}
                                         <span>{t.nama}</span>
@@ -1763,7 +1757,7 @@ export function JadwalMengajarClient({
                   Program {activeEditorInfo.col.programNama}
                   {activeEditorInfo.sesi === "SESI_6" && (
                     <span className="ml-1.5 text-amber-700 font-bold">
-                      • Pengisi Sesi 6 otomatis menjadi Wali Kelas
+                      • Pengajar pertama Sesi 6 otomatis menjadi Wali Kelas (bisa multi pengajar)
                     </span>
                   )}
                 </p>
@@ -1857,9 +1851,7 @@ export function JadwalMengajarClient({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                    {activeEditorInfo.sesiNum > 6 || activeEditorInfo.isProgramMode
-                      ? `Pilih Pengajar (Bisa Multi • Terpilih: ${activeEditorInfo.selectedUserIds.length})`
-                      : "Pilih Pengajar (1 Pengajar Utama)"}
+                    Pilih Pengajar (Bisa Multi • Terpilih: {activeEditorInfo.selectedUserIds.length})
                   </label>
                   <button
                     type="button"

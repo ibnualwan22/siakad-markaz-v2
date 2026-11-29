@@ -7,14 +7,6 @@ import { checkPermission } from "@/lib/permission";
 export const dynamic = "force-dynamic";
 
 const VALID_SESI = new Set<string>(Object.values(SesiKelas));
-const SINGLE_TEACHER_SESI = new Set<string>([
-  "SESI_1",
-  "SESI_2",
-  "SESI_3",
-  "SESI_4",
-  "SESI_5",
-  "SESI_6",
-]);
 
 type BulkPengajarSesiInput = {
   kelasId: string;
@@ -58,21 +50,14 @@ export async function POST(request: Request) {
       : undefined;
     const syncWaliKelas = body?.syncWaliKelas !== false;
 
-    // 1. Validasi & deduplikasi PengajarSesi
+    // 1. Validasi & deduplikasi PengajarSesi (semua sesi 1..8+ mendukung multi-pengajar per kelas)
     const psSeen = new Set<string>();
-    const singleSlotSeen = new Set<string>();
     const cleanPengajarSesi: { kelasId: string; sesi: SesiKelas; userId: string }[] = [];
 
     for (const item of rawPengajarSesi) {
       if (!item?.kelasId || !item?.userId || !VALID_SESI.has(item?.sesi)) continue;
       const uniqKey = `${item.userId}|${item.kelasId}|${item.sesi}`;
       if (psSeen.has(uniqKey)) continue;
-
-      if (SINGLE_TEACHER_SESI.has(item.sesi)) {
-        const slotKey = `${item.kelasId}|${item.sesi}`;
-        if (singleSlotSeen.has(slotKey)) continue;
-        singleSlotSeen.add(slotKey);
-      }
 
       psSeen.add(uniqKey);
       cleanPengajarSesi.push({
@@ -116,20 +101,25 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Validasi khusus Sesi 6 (Wali Kelas): 1 user hanya boleh menjadi wali untuk 1 kelas (User.kelasId @unique)
-    const sesi6ByUser = new Map<string, string[]>();
+    // 3. Validasi khusus Sesi 6 (Wali Kelas):
+    // Sesi 6 kini boleh diisi > 1 pengajar pada kelas yang sama (multi-pengajar),
+    // namun pengajar PERTAMA pada tiap kelas menjadi Wali Kelas utama (User.kelasId @unique),
+    // dan 1 pengajar tetap tidak boleh mengisi lebih dari 1 kelas berbeda di Sesi 6.
+    const sesi6ByUser = new Map<string, Set<string>>();
     const waliByKelas = new Map<string, string>();
     for (const item of cleanPengajarSesi) {
       if (item.sesi === "SESI_6") {
-        waliByKelas.set(item.kelasId, item.userId);
-        if (!sesi6ByUser.has(item.userId)) sesi6ByUser.set(item.userId, []);
-        sesi6ByUser.get(item.userId)!.push(item.kelasId);
+        if (!waliByKelas.has(item.kelasId)) {
+          waliByKelas.set(item.kelasId, item.userId);
+        }
+        if (!sesi6ByUser.has(item.userId)) sesi6ByUser.set(item.userId, new Set());
+        sesi6ByUser.get(item.userId)!.add(item.kelasId);
       }
     }
 
     if (syncWaliKelas) {
       const duplicateSesi6Users = Array.from(sesi6ByUser.entries()).filter(
-        ([, kelasIds]) => kelasIds.length > 1
+        ([, kelasSet]) => kelasSet.size > 1
       );
       if (duplicateSesi6Users.length > 0) {
         const dupUserIds = duplicateSesi6Users.map(([uid]) => uid);

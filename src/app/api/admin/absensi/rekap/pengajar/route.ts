@@ -178,6 +178,18 @@ export async function GET(request: Request) {
       }
     });
 
+    // Hitung total pengajar terjadwal per (kelasId, sesi) untuk membedakan slot 1 pengajar vs multi-pengajar.
+    // Khusus multi-pengajar: masing-masing pengajar tetap dicek individunya agar jika pengajar A hadir
+    // namun pengajar B belum absen, pengajar B tetap tercatat ALPHA kecuali ada badal khusus untuk B.
+    const allSlotCounts = await prisma.pengajarSesi.groupBy({
+      by: ["kelasId", "sesi"],
+      _count: { userId: true },
+    });
+    const scheduledCountBySlot = new Map<string, number>();
+    for (const row of allSlotCounts) {
+      scheduledCountBySlot.set(`${row.kelasId}|${row.sesi}`, row._count.userId);
+    }
+
     for (const tgl of activeDates) {
       // Di hari taqwim tidak ada sesi mengajar reguler (hanya satu sesi taqwim yang diisi
       // wali kelas), jadi tidak ada ALPHA untuk sesi mengajar. Di hari biasa ALPHA jalan normal.
@@ -185,10 +197,20 @@ export async function GET(request: Request) {
       if (isTaqwimDay) continue;
 
       for (const teacher of pengajarSesi) {
-
-        // Jika kelas sudah diajar (baik oleh guru asli maupun badal), jangan anggap guru asli ALPHA
-        const classWasTaught = records.some(r => r.kelasId === teacher.kelasId && r.sesi === teacher.sesi && r.tanggal.toISOString().split("T")[0] === tgl);
-        if (!classWasTaught) {
+        const slotCount = scheduledCountBySlot.get(`${teacher.kelasId}|${teacher.sesi}`) || 1;
+        // Pengajar dianggap tercakup (tidak ALPHA) bila:
+        // 1) Dirinya sendiri sudah absen pada kelas+sesi+tanggal tsb, ATAU
+        // 2) Ada badal yang secara eksplisit menggantikan dirinya (pengajarDigantikanId === teacher.userId), ATAU
+        // 3) Khusus slot 1 pengajar: ada badal tanpa pengajarDigantikanId (kompatibilitas badal lama).
+        const teacherWasCovered = records.some((r) => {
+          if (r.kelasId !== teacher.kelasId || r.sesi !== teacher.sesi) return false;
+          if (r.tanggal.toISOString().split("T")[0] !== tgl) return false;
+          if (r.userId === teacher.userId) return true;
+          if (r.isBadal && r.pengajarDigantikanId === teacher.userId) return true;
+          if (slotCount === 1 && r.isBadal && !r.pengajarDigantikanId) return true;
+          return false;
+        });
+        if (!teacherWasCovered) {
           formatted.push({
             id: `alpha_${teacher.userId}_${teacher.kelasId}_${teacher.sesi}_${tgl}`,
             pengajar: teacher.user.nama,

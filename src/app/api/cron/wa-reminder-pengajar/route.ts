@@ -187,17 +187,19 @@ export async function GET(request: NextRequest) {
       if (b.pengajarDigantikanId) {
         sudahDibadalkanSet.add(`${b.pengajarDigantikanId}_${b.sesi}`);
       } else {
-        const terjadwal = pengajarSesiList.find(
+        const terjadwalList = pengajarSesiList.filter(
           (ps) => ps.kelas.id === b.kelasId && ps.sesi === b.sesi
         );
-        if (terjadwal) {
-          sudahDibadalkanSet.add(`${terjadwal.user.id}_${b.sesi}`);
-        } else {
-          const terjadwalProgram = pengajarSesiProgramList.find(
+        // Hanya fallback otomatis bila slot hanya memiliki 1 pengajar terjadwal
+        // (untuk slot multi-pengajar, pengajar lain yang belum absen tetap perlu diingatkan)
+        if (terjadwalList.length === 1) {
+          sudahDibadalkanSet.add(`${terjadwalList[0].user.id}_${b.sesi}`);
+        } else if (terjadwalList.length === 0) {
+          const terjadwalProgramList = pengajarSesiProgramList.filter(
             (psp) => psp.sesi === b.sesi && psp.program.kelasList.some((k) => k.id === b.kelasId)
           );
-          if (terjadwalProgram) {
-            sudahDibadalkanSet.add(`${terjadwalProgram.user.id}_${b.sesi}`);
+          if (terjadwalProgramList.length === 1) {
+            sudahDibadalkanSet.add(`${terjadwalProgramList[0].user.id}_${b.sesi}`);
           }
         }
       }

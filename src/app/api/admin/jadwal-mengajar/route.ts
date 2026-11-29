@@ -12,33 +12,39 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { kelasId, sesi, userId } = body;
+    const { kelasId, sesi, userId, userIds } = body;
 
     if (!kelasId || !sesi) {
       return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
     }
 
-    // Gunakan transaction
+    const targetUserIds: string[] = Array.isArray(userIds)
+      ? Array.from(new Set(userIds.filter((u: unknown): u is string => typeof u === "string" && u.trim() !== "")))
+      : userId
+        ? [userId]
+        : [];
+
+    // Gunakan transaction (mendukung 1 atau multi pengajar untuk semua sesi)
     await prisma.$transaction(async (tx) => {
-      // 1. Remove ANY teacher from the TARGET kelasId & sesi
+      // 1. Bersihkan assignment lama pada TARGET kelasId & sesi
       await tx.pengajarSesi.deleteMany({
         where: { kelasId, sesi }
       });
 
-      if (userId) {
-        // 2. Remove THIS teacher from ANY OTHER class in the SAME sesi 
-        // (Satu pengajar tidak bisa mengajar 2 kelas di waktu yang sama)
+      if (targetUserIds.length > 0) {
+        // 2. Lepas pengajar terpilih dari kelas LAIN di sesi yang sama agar tidak bentrok
         await tx.pengajarSesi.deleteMany({
-          where: { userId, sesi }
+          where: { userId: { in: targetUserIds }, sesi }
         });
 
-        // 3. Create the new assignment
-        await tx.pengajarSesi.create({
-          data: {
+        // 3. Buat assignment baru (bisa multi pengajar)
+        await tx.pengajarSesi.createMany({
+          data: targetUserIds.map((uid) => ({
             kelasId,
             sesi,
-            userId
-          }
+            userId: uid,
+          })),
+          skipDuplicates: true,
         });
       }
     });

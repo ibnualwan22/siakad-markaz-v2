@@ -29,15 +29,15 @@ export async function GET(request: Request) {
   });
 
   const userSession = (await getSession()) as any;
+  let actualKelasId = kelasId;
+  if (actualKelasId && actualKelasId.startsWith("PROGRAM_")) {
+    const programId = actualKelasId.replace("PROGRAM_", "");
+    const firstClass = await prisma.kelas.findFirst({ where: { programId } });
+    if (firstClass) actualKelasId = firstClass.id;
+  }
+
   let absenPengajarData = null;
   if (userSession && userSession.role !== "ADMIN") {
-     let actualKelasId = kelasId;
-     if (actualKelasId && actualKelasId.startsWith("PROGRAM_")) {
-        const programId = actualKelasId.replace("PROGRAM_", "");
-        const firstClass = await prisma.kelas.findFirst({ where: { programId } });
-        if (firstClass) actualKelasId = firstClass.id;
-     }
-
      const whereCondition: any = {
        userId: userSession.userId,
        tanggal: parsedDate,
@@ -51,6 +51,43 @@ export async function GET(request: Request) {
      absenPengajarData = await prisma.absenPengajar.findFirst({
        where: whereCondition
      });
+  }
+
+  // Daftar pengajar yang sudah menyimpan absen pada kelas+sesi+tanggal ini
+  // (berguna untuk slot multi-pengajar & mode Admin Backup agar tahu siapa saja yang sudah absen).
+  let coTeachersAbsen: Array<{
+    userId: string;
+    nama: string;
+    waktuMulai: string;
+    waktuSelesai: string;
+    isBadal: boolean;
+    isAsisten: boolean;
+  }> = [];
+  if (actualKelasId && actualKelasId !== "ALL" && actualKelasId !== "UNASSIGNED") {
+    const submittedList = await prisma.absenPengajar.findMany({
+      where: {
+        kelasId: actualKelasId,
+        tanggal: parsedDate,
+        sesi: sesi as any,
+      },
+      select: {
+        userId: true,
+        waktuMulai: true,
+        waktuSelesai: true,
+        isBadal: true,
+        isAsisten: true,
+        user: { select: { nama: true } },
+      },
+      orderBy: { user: { nama: "asc" } },
+    });
+    coTeachersAbsen = submittedList.map((item) => ({
+      userId: item.userId,
+      nama: item.user.nama,
+      waktuMulai: item.waktuMulai,
+      waktuSelesai: item.waktuSelesai,
+      isBadal: item.isBadal,
+      isAsisten: item.isAsisten,
+    }));
   }
 
   const today = new Date();
@@ -76,6 +113,7 @@ export async function GET(request: Request) {
     santriList,
     absenData: existingAbsen,
     absenPengajarData,
+    coTeachersAbsen,
     unconfirmedIds,
     hariLibur,
   });

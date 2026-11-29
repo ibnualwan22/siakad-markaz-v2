@@ -54,29 +54,47 @@ type KeyboardContextValue = {
 const KeyboardContext = createContext<KeyboardContextValue | null>(null);
 
 type VariantMenu = { key: string; values: string[]; left: number; top: number };
+type KeyPreview = {
+  display: string;
+  subLabel?: string;
+  left: number;
+  top: number;
+  isArabicScript: boolean;
+  isPhrase?: boolean;
+};
 
-/** Tombol karakter (huruf / harakat / tanda baca) dengan dukungan tekan lama 450ms untuk variasi. */
+/** Tombol karakter (huruf / harakat / tanda baca) dengan gelembung preview & tekan lama 450ms untuk variasi. */
 function CharacterKey({
   value,
   shifted,
   insert,
   variants,
   chooseAt,
+  onPreviewShow,
+  onPreviewHide,
   displayText,
   subLabel,
   ariaLabelOverride,
   extraClassName,
+  isPhrase,
 }: {
   value: string;
   shifted: boolean;
   insert: (value: string) => void;
   variants: (key: string, rect: DOMRect) => void;
   chooseAt: (x: number, y: number) => boolean;
+  onPreviewShow: (
+    info: { display: string; subLabel?: string; isPhrase?: boolean },
+    rect: DOMRect,
+  ) => void;
+  onPreviewHide: (immediate?: boolean) => void;
   displayText?: string;
   subLabel?: string;
   ariaLabelOverride?: string;
   extraClassName?: string;
+  isPhrase?: boolean;
 }) {
+  const [isPressed, setIsPressed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{
     id: number;
@@ -95,6 +113,7 @@ function CharacterKey({
     const cancel = () => {
       clear();
       press.current = null;
+      setIsPressed(false);
     };
     window.addEventListener("blur", cancel);
     document.addEventListener("visibilitychange", cancel);
@@ -106,13 +125,16 @@ function CharacterKey({
   }, [clear]);
 
   const output = shifted ? value.toUpperCase() : value;
+  const shownGlyph = displayText ?? keyDisplay(output);
   const hasVariants = !subLabel && Boolean(KEY_VARIANTS[value]);
 
   return (
     <button
       type="button"
+      tabIndex={-1}
       className={[
         styles.key,
+        isPressed ? styles.keyPressed : "",
         subLabel ? styles.pegonDiacriticKey : "",
         extraClassName || "",
       ]
@@ -121,8 +143,9 @@ function CharacterKey({
       aria-label={ariaLabelOverride ?? keyLabel(output)}
       aria-haspopup={hasVariants ? "listbox" : undefined}
       onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
-        if (e.button !== 0 || press.current) return;
+        if (e.button !== 0) return;
         e.preventDefault();
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -130,6 +153,7 @@ function CharacterKey({
           /* abaikan bila pointerCapture tidak tersedia */
         }
         clear();
+        setIsPressed(true);
         press.current = {
           id: e.pointerId,
           x: e.clientX,
@@ -138,10 +162,12 @@ function CharacterKey({
           cancelled: false,
         };
         const rect = e.currentTarget.getBoundingClientRect();
+        onPreviewShow({ display: shownGlyph, subLabel, isPhrase }, rect);
         if (hasVariants) {
           timer.current = setTimeout(() => {
             if (!press.current || press.current.cancelled) return;
             press.current.held = true;
+            onPreviewHide(true);
             variants(value, rect);
           }, 450);
         }
@@ -156,23 +182,37 @@ function CharacterKey({
         ) {
           p.cancelled = true;
           clear();
+          setIsPressed(false);
+          onPreviewHide(true);
         }
       }}
       onPointerUp={(e) => {
         const p = press.current;
         clear();
         press.current = null;
-        if (!p || p.id !== e.pointerId || p.cancelled) return;
-        if (p.held) chooseAt(e.clientX, e.clientY);
-        else insert(output);
+        setIsPressed(false);
+        if (!p || p.id !== e.pointerId || p.cancelled) {
+          onPreviewHide(true);
+          return;
+        }
+        if (p.held) {
+          onPreviewHide(true);
+          chooseAt(e.clientX, e.clientY);
+        } else {
+          onPreviewHide(false);
+          insert(output);
+        }
       }}
       onPointerCancel={() => {
         clear();
         press.current = null;
+        setIsPressed(false);
+        onPreviewHide(true);
       }}
       onLostPointerCapture={() => {
         clear();
         press.current = null;
+        setIsPressed(false);
       }}
       onClick={(e) => {
         if (e.detail === 0) insert(output);
@@ -185,7 +225,7 @@ function CharacterKey({
       }}
     >
       <span className={subLabel || extraClassName ? styles.pegonMainGlyph : undefined}>
-        {displayText ?? keyDisplay(output)}
+        {shownGlyph}
       </span>
       {subLabel && <span className={styles.pegonSubLabel}>{subLabel}</span>}
       {hasVariants && <small aria-hidden="true">•</small>}
@@ -196,24 +236,31 @@ function CharacterKey({
 /**
  * Tombol aksi cepat yang andal di iOS Safari & Android Chrome
  * (Spasi, Hapus, Enter, Shift, Harokat, Bahasa, Kursor, Tutup).
+ * Mode `fireOnDown` mengeksekusi aksi seketika saat jari menyentuh tombol (0ms lag,
+ * tetap dalam gesture iOS Safari agar fokus & kursor tidak pernah hilang saat tap cepat).
  */
 function FastActionButton({
   className,
+  pressedClassName,
   ariaLabel,
   ariaPressed,
   dataExamVariant,
   onAction,
   repeat = false,
+  fireOnDown = false,
   children,
 }: {
   className?: string;
+  pressedClassName?: string;
   ariaLabel?: string;
   ariaPressed?: boolean;
   dataExamVariant?: string;
   onAction: () => void;
   repeat?: boolean;
+  fireOnDown?: boolean;
   children: ReactNode;
 }) {
+  const [isPressed, setIsPressed] = useState(false);
   const actionRef = useRef(onAction);
   useLayoutEffect(() => {
     actionRef.current = onAction;
@@ -223,7 +270,7 @@ function FastActionButton({
     x: number;
     y: number;
     cancelled: boolean;
-    repeated: boolean;
+    fired: boolean;
   } | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -239,6 +286,7 @@ function FastActionButton({
     const cancel = () => {
       clearTimers();
       press.current = null;
+      setIsPressed(false);
     };
     window.addEventListener("blur", cancel);
     document.addEventListener("visibilitychange", cancel);
@@ -252,13 +300,17 @@ function FastActionButton({
   return (
     <button
       type="button"
-      className={className}
+      tabIndex={-1}
+      className={[className || "", isPressed && pressedClassName ? pressedClassName : ""]
+        .filter(Boolean)
+        .join(" ")}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
       data-exam-variant={dataExamVariant}
       onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
-        if (e.button !== 0 || press.current) return;
+        if (e.button !== 0) return;
         e.preventDefault();
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -266,17 +318,22 @@ function FastActionButton({
           /* abaikan */
         }
         clearTimers();
+        setIsPressed(true);
         press.current = {
           id: e.pointerId,
           x: e.clientX,
           y: e.clientY,
           cancelled: false,
-          repeated: false,
+          fired: false,
         };
+        if (fireOnDown) {
+          press.current.fired = true;
+          actionRef.current();
+        }
         if (repeat) {
           holdTimer.current = setTimeout(() => {
             if (!press.current || press.current.cancelled) return;
-            press.current.repeated = true;
+            press.current.fired = true;
             actionRef.current();
             repeatTimer.current = setInterval(() => {
               if (!press.current || press.current.cancelled) {
@@ -284,8 +341,8 @@ function FastActionButton({
                 return;
               }
               actionRef.current();
-            }, 75);
-          }, 400);
+            }, 65);
+          }, 360);
         }
       }}
       onPointerMove={(e) => {
@@ -297,22 +354,26 @@ function FastActionButton({
         ) {
           p.cancelled = true;
           clearTimers();
+          setIsPressed(false);
         }
       }}
       onPointerUp={(e) => {
         const p = press.current;
         clearTimers();
         press.current = null;
+        setIsPressed(false);
         if (!p || p.id !== e.pointerId || p.cancelled) return;
-        if (!p.repeated) actionRef.current();
+        if (!p.fired) actionRef.current();
       }}
       onPointerCancel={() => {
         clearTimers();
         press.current = null;
+        setIsPressed(false);
       }}
       onLostPointerCapture={() => {
         clearTimers();
         press.current = null;
+        setIsPressed(false);
       }}
       onClick={(e) => {
         if (e.detail === 0) actionRef.current();
@@ -343,12 +404,38 @@ export function ExamKeyboardProvider({
   const [shift, setShift] = useState(false);
   const [pegonHarokat, setPegonHarokat] = useState(false);
   const [menu, setMenu] = useState<VariantMenu | null>(null);
+  const [preview, setPreview] = useState<KeyPreview | null>(null);
   const [height, setHeight] = useState(0);
   const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(
     undefined,
   );
   const panel = useRef<HTMLDivElement>(null);
   const animation = useRef(0);
+  const selectionRafRef = useRef(0);
+  const lastProgrammaticMoveRef = useRef(0);
+  const previewHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hideKeyPreview = useCallback((immediate = false) => {
+    if (previewHideTimerRef.current) {
+      clearTimeout(previewHideTimerRef.current);
+      previewHideTimerRef.current = null;
+    }
+    if (immediate) {
+      setPreview(null);
+      return;
+    }
+    previewHideTimerRef.current = setTimeout(() => {
+      previewHideTimerRef.current = null;
+      setPreview(null);
+    }, 85);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewHideTimerRef.current) clearTimeout(previewHideTimerRef.current);
+      cancelAnimationFrame(selectionRafRef.current);
+    };
+  }, []);
 
   const syncSelection = useCallback((element: Field) => {
     if (!element.isConnected) return;
@@ -388,15 +475,19 @@ export function ExamKeyboardProvider({
     setActive(null);
     setActiveId(null);
     setMenu(null);
+    hideKeyPreview(true);
     setHeight(0);
     if (document.activeElement === field?.element) field.element.blur();
-  }, []);
+  }, [hideKeyPreview]);
 
   // Pantau selectionchange di dokumen agar geser kursor lewat sentuhan jari
   // di tengah kalimat pada essay panjang/singkat/matriks selalu tersinkronisasi.
+  // Abaikan event selectionchange tertunda (<80ms) pasca pemindahan kursor terprogram
+  // agar iOS Safari tidak menimpa posisi kursor baru dengan posisi frame sebelumnya saat tap cepat.
   useEffect(() => {
     if (!active || disabled) return;
     const onSelectionChange = () => {
+      if (performance.now() - lastProgrammaticMoveRef.current < 80) return;
       const el = activeRef.current?.element;
       if (el && document.activeElement === el) {
         syncSelection(el);
@@ -457,14 +548,19 @@ export function ExamKeyboardProvider({
           };
 
     const nextRange = { start: result.start, end: result.end };
+    lastProgrammaticMoveRef.current = performance.now();
     selectionMapRef.current.set(el, nextRange);
     field.setPendingSelection(nextRange);
+
+    // Batalkan rAF pemulihan kursor dari ketukan sebelumnya agar tap cepat di iPhone
+    // tidak saling menimpa dengan posisi lama (race condition).
+    cancelAnimationFrame(selectionRafRef.current);
 
     if (result.text !== text) {
       field.write(result.text);
     }
 
-    // Pastikan fokus & posisi kursor segera terpasang (sebelum maupun sesudah commit React)
+    // Pastikan fokus & posisi kursor segera terpasang secara sinkron dalam gesture sentuhan
     if (document.activeElement !== el) {
       el.focus({ preventScroll: true });
     }
@@ -476,7 +572,7 @@ export function ExamKeyboardProvider({
     } catch {
       /* abaikan bila input tidak mendukung selectionRange */
     }
-    requestAnimationFrame(() => {
+    selectionRafRef.current = requestAnimationFrame(() => {
       if (activeRef.current?.element === el && el.isConnected) {
         if (document.activeElement !== el) {
           el.focus({ preventScroll: true });
@@ -638,6 +734,7 @@ export function ExamKeyboardProvider({
     if (!bounds) return;
     const values = KEY_VARIANTS[key];
     if (!values) return;
+    hideKeyPreview(true);
     const width = Math.min(values.length * 43 + 10, bounds.width - 12);
     setMenu({
       key,
@@ -649,6 +746,35 @@ export function ExamKeyboardProvider({
       top: Math.max(0, rect.top - bounds.top - 58),
     });
   }
+
+  const showKeyPreview = useCallback(
+    (
+      info: { display: string; subLabel?: string; isPhrase?: boolean },
+      rect: DOMRect,
+    ) => {
+      const bounds = panel.current?.getBoundingClientRect();
+      if (!bounds) return;
+      if (previewHideTimerRef.current) {
+        clearTimeout(previewHideTimerRef.current);
+        previewHideTimerRef.current = null;
+      }
+      const halfWidth = info.isPhrase ? 62 : 30;
+      const centerX = rect.left - bounds.left + rect.width / 2;
+      const clampedLeft = Math.max(
+        halfWidth,
+        Math.min(centerX, bounds.width - halfWidth),
+      );
+      setPreview({
+        display: info.display,
+        subLabel: info.subLabel,
+        left: clampedLeft,
+        top: rect.top - bounds.top - 8,
+        isArabicScript: language === "ar" || language === "pegon",
+        isPhrase: info.isPhrase,
+      });
+    },
+    [language],
+  );
 
   const insert = (value: string) => update("insert", value);
 
@@ -684,6 +810,7 @@ export function ExamKeyboardProvider({
       className={`${styles.actionKey} ${cls}`}
       ariaLabel="Hapus satu karakter"
       repeat
+      fireOnDown
       onAction={() => update("delete")}
     >
       <Delete
@@ -741,6 +868,7 @@ export function ExamKeyboardProvider({
             aria-label="Keyboard ujian"
             dir="ltr"
             onContextMenu={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
           >
             {/* Strip utilitas atas ringkas ala Gboard */}
             <div className={styles.toolbar}>
@@ -774,16 +902,20 @@ export function ExamKeyboardProvider({
               <div className={styles.toolbarRight}>
                 <FastActionButton
                   className={styles.iconToolBtn}
+                  pressedClassName={styles.iconToolBtnPressed}
                   ariaLabel="Kursor ke kiri"
                   repeat
+                  fireOnDown
                   onAction={() => update("left")}
                 >
                   ←
                 </FastActionButton>
                 <FastActionButton
                   className={styles.iconToolBtn}
+                  pressedClassName={styles.iconToolBtnPressed}
                   ariaLabel="Kursor ke kanan"
                   repeat
+                  fireOnDown
                   onAction={() => update("right")}
                 >
                   →
@@ -809,6 +941,8 @@ export function ExamKeyboardProvider({
                     insert={insert}
                     variants={showVariants}
                     chooseAt={chooseAt}
+                    onPreviewShow={showKeyPreview}
+                    onPreviewHide={hideKeyPreview}
                   />
                 ))}
               </div>
@@ -841,12 +975,15 @@ export function ExamKeyboardProvider({
                             insert={insert}
                             variants={showVariants}
                             chooseAt={chooseAt}
+                            onPreviewShow={showKeyPreview}
+                            onPreviewHide={hideKeyPreview}
                             displayText={
                               item.display ?? pegonHarokatDisplay(item.value)
                             }
                             subLabel={item.subLabel}
                             ariaLabelOverride={item.label ?? keyLabel(item.value)}
                             extraClassName={extraCls || undefined}
+                            isPhrase={item.isPhrase}
                           />
                         );
                       })}
@@ -873,6 +1010,8 @@ export function ExamKeyboardProvider({
                           insert={insert}
                           variants={showVariants}
                           chooseAt={chooseAt}
+                          onPreviewShow={showKeyPreview}
+                          onPreviewHide={hideKeyPreview}
                         />
                       ))}
 
@@ -938,6 +1077,8 @@ export function ExamKeyboardProvider({
                         insert={insert}
                         variants={showVariants}
                         chooseAt={chooseAt}
+                        onPreviewShow={showKeyPreview}
+                        onPreviewHide={hideKeyPreview}
                       />
                     ))}
 
@@ -987,6 +1128,8 @@ export function ExamKeyboardProvider({
                 insert={insert}
                 variants={showVariants}
                 chooseAt={chooseAt}
+                onPreviewShow={showKeyPreview}
+                onPreviewHide={hideKeyPreview}
               />
 
               <FastActionButton
@@ -1013,6 +1156,8 @@ export function ExamKeyboardProvider({
                 insert={insert}
                 variants={showVariants}
                 chooseAt={chooseAt}
+                onPreviewShow={showKeyPreview}
+                onPreviewHide={hideKeyPreview}
               />
 
               <FastActionButton
@@ -1031,6 +1176,30 @@ export function ExamKeyboardProvider({
                 )}
               </FastActionButton>
             </div>
+
+            {/* Gelembung preview karakter saat tombol ditekan */}
+            {preview && !menu && (
+              <div
+                className={styles.keyPreviewBubble}
+                aria-hidden="true"
+                style={{ left: preview.left, top: preview.top }}
+              >
+                <span
+                  className={[
+                    styles.keyPreviewGlyph,
+                    preview.isArabicScript ? styles.keyPreviewGlyphArabic : "",
+                    preview.isPhrase ? styles.keyPreviewGlyphPhrase : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  {preview.display}
+                </span>
+                {preview.subLabel && (
+                  <span className={styles.keyPreviewSub}>{preview.subLabel}</span>
+                )}
+              </div>
+            )}
 
             {menu && (
               <div
@@ -1150,7 +1319,7 @@ export function ExamTextInput({
   // kursor ketap-ketip asli tampil di semua HP (Android & iPhone) pada essay panjang,
   // singkat, maupun matriks, dan sentuhan di tengah kalimat menempatkan kursor akurat.
   const mergedStyle: CSSProperties = {
-    fontSize: "max(16px, 1rem)",
+    fontSize: "max(16px, calc(1.125rem * var(--exam-font-scale, 1)))",
     touchAction: "manipulation",
     caretColor: "#2563eb",
     fontFamily:

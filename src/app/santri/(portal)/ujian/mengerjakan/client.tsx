@@ -27,6 +27,9 @@ export type SimulationExamData = {
   soal: any[];
 };
 
+const EXAM_FONT_STEPS = [0.85, 0.92, 1, 1.15, 1.3, 1.5] as const;
+const DEFAULT_EXAM_FONT_IDX = 2; // 100%
+
 export default function ClientMengerjakanUjian({
   simulationData,
   simulationLabel,
@@ -38,6 +41,33 @@ export default function ClientMengerjakanUjian({
   const router = useRouter();
   const searchParams = useSearchParams();
   const sesiId = simulationData?.sesiId ?? searchParams?.get("s");
+
+  const [examFontIdx, setExamFontIdx] = useState<number>(DEFAULT_EXAM_FONT_IDX);
+  const examFontScale = EXAM_FONT_STEPS[examFontIdx];
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("exam_font_scale_idx");
+      if (saved !== null) {
+        const parsed = parseInt(saved, 10);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed < EXAM_FONT_STEPS.length) {
+          setExamFontIdx(parsed);
+        }
+      }
+    } catch {
+      /* abaikan bila localStorage tidak tersedia */
+    }
+  }, []);
+
+  const updateExamFontIdx = useCallback((nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(EXAM_FONT_STEPS.length - 1, nextIdx));
+    setExamFontIdx(clamped);
+    try {
+      localStorage.setItem("exam_font_scale_idx", String(clamped));
+    } catch {
+      /* abaikan */
+    }
+  }, []);
 
   const [examData, setExamData] = useState<any>(simulationData ?? null);
   const examDataRef = useRef<any>(simulationData ?? null); // Ref utk avoid stale closure di handleAnswerSubmit
@@ -1181,6 +1211,24 @@ export default function ClientMengerjakanUjian({
           .santri-bottom-nav, nav.fixed.bottom-0 { display: none !important; }
           .santri-mobile-menu-btn { display: none !important; }
           html, body { overflow: hidden !important; overscroll-behavior: none; touch-action: manipulation; }
+          .exam-font-scaled[data-scaled="true"] .text-sm:not([data-exam-input="true"]) { font-size: calc(0.875rem * var(--exam-font-scale, 1)) !important; }
+          .exam-font-scaled[data-scaled="true"] .text-base:not([data-exam-input="true"]) { font-size: calc(1rem * var(--exam-font-scale, 1)) !important; }
+          .exam-font-scaled[data-scaled="true"] .text-lg:not([data-exam-input="true"]) { font-size: calc(1.125rem * var(--exam-font-scale, 1)) !important; }
+          .exam-font-scaled[data-scaled="true"] .text-xl:not([data-exam-input="true"]) { font-size: calc(1.25rem * var(--exam-font-scale, 1)) !important; }
+          .exam-font-scaled[data-scaled="true"] .text-2xl:not([data-exam-input="true"]) { font-size: calc(1.5rem * var(--exam-font-scale, 1)) !important; }
+          .exam-font-scaled[data-scaled="true"] .text-3xl:not([data-exam-input="true"]) { font-size: calc(1.875rem * var(--exam-font-scale, 1)) !important; }
+          @media (min-width: 640px) {
+            .exam-font-scaled[data-scaled="true"] .sm\\:text-lg { font-size: calc(1.125rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .sm\\:text-xl { font-size: calc(1.25rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .sm\\:text-2xl { font-size: calc(1.5rem * var(--exam-font-scale, 1)) !important; }
+          }
+          @media (min-width: 768px) {
+            .exam-font-scaled[data-scaled="true"] .md\\:text-base { font-size: calc(1rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .md\\:text-lg { font-size: calc(1.125rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .md\\:text-xl { font-size: calc(1.25rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .md\\:text-2xl { font-size: calc(1.5rem * var(--exam-font-scale, 1)) !important; }
+            .exam-font-scaled[data-scaled="true"] .md\\:text-3xl { font-size: calc(1.875rem * var(--exam-font-scale, 1)) !important; }
+          }
         `}} />
       )}
 
@@ -1218,7 +1266,40 @@ export default function ClientMengerjakanUjian({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Kontrol Ukuran Huruf (A- / A+) */}
+            <div className="flex items-center bg-gray-100 rounded-lg border border-gray-200/80 overflow-hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => updateExamFontIdx(examFontIdx - 1)}
+                disabled={examFontIdx === 0}
+                className="px-2 py-1.5 text-xs font-extrabold text-gray-700 hover:bg-gray-200 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                aria-label="Perkecil ukuran font"
+                title="Perkecil ukuran font"
+              >
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => updateExamFontIdx(DEFAULT_EXAM_FONT_IDX)}
+                className={`${examFontIdx === DEFAULT_EXAM_FONT_IDX ? "hidden sm:inline-flex" : "inline-flex"} px-1.5 py-1.5 text-[10px] font-bold text-blue-700 hover:bg-gray-200 transition border-x border-gray-200/80 tabular-nums cursor-pointer`}
+                aria-label="Reset ukuran font ke 100%"
+                title="Klik untuk reset ukuran font ke 100%"
+              >
+                {Math.round(examFontScale * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => updateExamFontIdx(examFontIdx + 1)}
+                disabled={examFontIdx === EXAM_FONT_STEPS.length - 1}
+                className={`px-2 py-1.5 text-xs font-extrabold text-gray-700 hover:bg-gray-200 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer ${examFontIdx === DEFAULT_EXAM_FONT_IDX ? "border-l sm:border-l-0 border-gray-200/80" : ""}`}
+                aria-label="Perbesar ukuran font"
+                title="Perbesar ukuran font"
+              >
+                A+
+              </button>
+            </div>
+
             {/* Fullscreen Fallback Toggle */}
             {!isFullscreen && hasStarted && !hasSubmitted.current && (
               <button
@@ -1333,7 +1414,11 @@ export default function ClientMengerjakanUjian({
         )}
 
         {/* Soal Content */}
-        <div className={`flex-1 min-h-0 overflow-y-auto ${isCompactLayout === false ? "w-4/5 p-8" : isCompactLayout === null ? "w-full lg:w-4/5 p-4 lg:p-8" : "w-full p-4"} mx-auto scroll-smooth pb-8`}>
+        <div
+          className={`exam-font-scaled flex-1 min-h-0 overflow-y-auto ${isCompactLayout === false ? "w-4/5 p-8" : isCompactLayout === null ? "w-full lg:w-4/5 p-4 lg:p-8" : "w-full p-4"} mx-auto scroll-smooth pb-8`}
+          data-scaled={examFontScale !== 1 ? "true" : "false"}
+          style={{ "--exam-font-scale": examFontScale } as CSSProperties}
+        >
           
           {failedSaveCount > 0 && (
             <div className="bg-red-50 border-l-4 border-red-500 p-4 mb-4 md:mb-6 rounded-r-xl shadow-sm animate-pulse">

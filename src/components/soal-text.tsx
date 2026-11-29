@@ -142,6 +142,7 @@ export default function SoalText({ html, className = "", style }: SoalTextProps)
   return (
     <span
       dir={dir}
+      data-soal-text="true"
       className={`${underlineClass} ${className} ${isArabic && !isMixed ? "font-serif" : ""}`}
       style={arabicStyle}
       dangerouslySetInnerHTML={{ __html: processed }}

@@ -1245,95 +1245,125 @@ export default function ClientMengerjakanUjian({
           </div>
         )}
 
-        {/* Header - Timer */}
-        <div
-          className="bg-white px-3 sm:px-4 md:px-6 py-2.5 md:py-4 border-b flex justify-between items-center shadow-sm z-10 shrink-0"
-          style={isCompactLayout === false ? undefined : {
-            paddingTop: "max(0.625rem, env(safe-area-inset-top))",
-            paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-            paddingRight: "max(0.75rem, env(safe-area-inset-right))",
-          }}
-        >
-          <div className="flex min-w-0 items-center gap-2 md:gap-3">
-            <div className="w-8 h-8 md:w-10 md:h-10 shrink-0 bg-[var(--color-primary)] text-white font-bold text-sm md:text-lg rounded-lg md:rounded-xl flex items-center justify-center shadow-sm">
-              {currentTypeIdx}
+        {/* Header 2 Baris Responsif: Baris 1 (Mapel + Timer), Baris 2 (Jenis Soal utuh + Kontrol Font + Navigasi) */}
+        <div className="bg-white border-b shadow-sm z-10 shrink-0">
+          {/* Baris 1: Nomor Soal, Nama Mapel (besar & jelas), Timer */}
+          <div
+            className="px-3 sm:px-4 md:px-6 pt-2.5 pb-2 md:py-3 flex justify-between items-center gap-2.5"
+            style={isCompactLayout === false ? undefined : {
+              paddingTop: "max(0.625rem, env(safe-area-inset-top))",
+              paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
+              paddingRight: "max(0.75rem, env(safe-area-inset-right))",
+            }}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div className="w-9 h-9 md:w-10 md:h-10 shrink-0 bg-[var(--color-primary)] text-white font-extrabold text-base md:text-lg rounded-xl flex items-center justify-center shadow-sm tabular-nums">
+                {currentTypeIdx}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-sm sm:text-base md:text-lg font-extrabold text-blue-700 leading-tight line-clamp-2"
+                  title={soal.namaMapel || "Mata Pelajaran"}
+                >
+                  {soal.namaMapel || "Mata Pelajaran"}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-[10px] md:text-xs font-bold text-blue-600 uppercase tracking-widest mb-0.5" title={soal.namaMapel || "Mata Pelajaran"}>
-                {soal.namaMapel || "Mata Pelajaran"}
-              </p>
-              <h1 className="truncate font-bold text-xs md:text-sm text-gray-800 uppercase tracking-wide" title={`${readableType} ${currentTypeIdx} / ${currentTypeTotal}`}>{readableType} {currentTypeIdx} / {currentTypeTotal}</h1>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {unsavedCount > 0 && (
+                <div
+                  className="flex shrink-0 items-center justify-center gap-1 px-2 py-1 bg-orange-100 text-orange-700 rounded-lg text-[11px] font-bold tabular-nums animate-pulse"
+                  title={`${unsavedCount} jawaban sedang disimpan...`}
+                >
+                  ⏳ {unsavedCount > 99 ? "99+" : unsavedCount}
+                </div>
+              )}
+              <div className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 bg-gradient-to-r rounded-xl shadow-inner font-mono font-bold text-sm sm:text-lg transition-colors tabular-nums ${timeLeft < 300 ? 'from-red-600 to-rose-500 text-white shadow-red-200 animate-pulse' : 'from-gray-100 to-gray-50 text-gray-800 border'}`}>
+                <Clock size={15} className="sm:w-4 sm:h-4 shrink-0" />
+                {formatTime(timeLeft)}
+              </div>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Kontrol Ukuran Huruf (A- / A+) */}
-            <div className="flex items-center bg-gray-100 rounded-lg border border-gray-200/80 overflow-hidden shrink-0">
-              <button
-                type="button"
-                onClick={() => updateExamFontIdx(examFontIdx - 1)}
-                disabled={examFontIdx === 0}
-                className="px-2 py-1.5 text-xs font-extrabold text-gray-700 hover:bg-gray-200 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
-                aria-label="Perkecil ukuran font"
-                title="Perkecil ukuran font"
+          {/* Baris 2: Jenis Soal Utuh + Kontrol Font (lebar tetap, tidak pernah menggeser) + Navigasi */}
+          <div
+            className="bg-gray-50/90 border-t border-gray-100 px-3 sm:px-4 md:px-6 py-1.5 flex items-center justify-between gap-2"
+            style={isCompactLayout === false ? undefined : {
+              paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
+              paddingRight: "max(0.75rem, env(safe-area-inset-right))",
+            }}
+          >
+            <div className="min-w-0 flex-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+              <h1
+                className="font-bold text-xs sm:text-sm text-gray-800 uppercase tracking-wide leading-snug break-words"
+                title={`${readableType} ${currentTypeIdx} / ${currentTypeTotal}`}
               >
-                A-
-              </button>
-              <button
-                type="button"
-                onClick={() => updateExamFontIdx(DEFAULT_EXAM_FONT_IDX)}
-                className={`${examFontIdx === DEFAULT_EXAM_FONT_IDX ? "hidden sm:inline-flex" : "inline-flex"} px-1.5 py-1.5 text-[10px] font-bold text-blue-700 hover:bg-gray-200 transition border-x border-gray-200/80 tabular-nums cursor-pointer`}
-                aria-label="Reset ukuran font ke 100%"
-                title="Klik untuk reset ukuran font ke 100%"
-              >
-                {Math.round(examFontScale * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => updateExamFontIdx(examFontIdx + 1)}
-                disabled={examFontIdx === EXAM_FONT_STEPS.length - 1}
-                className={`px-2 py-1.5 text-xs font-extrabold text-gray-700 hover:bg-gray-200 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer ${examFontIdx === DEFAULT_EXAM_FONT_IDX ? "border-l sm:border-l-0 border-gray-200/80" : ""}`}
-                aria-label="Perbesar ukuran font"
-                title="Perbesar ukuran font"
-              >
-                A+
-              </button>
+                {readableType}
+              </h1>
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-100/80 text-blue-800 text-[11px] sm:text-xs font-extrabold tabular-nums shrink-0">
+                {currentTypeIdx} / {currentTypeTotal}
+              </span>
             </div>
 
-            {/* Fullscreen Fallback Toggle */}
-            {!isFullscreen && hasStarted && !hasSubmitted.current && (
-              <button
-                onClick={enterFullscreen}
-                className="p-2 rounded-lg bg-orange-100 text-orange-600 hover:bg-orange-200 transition"
-                aria-label="Kembali ke fullscreen"
-                title="Kembali ke fullscreen"
-              >
-                <Maximize2 size={16} />
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {/* Kontrol Ukuran Huruf (A- | 100% | A+) — lebar persentase fixed agar nol geser */}
+              <div className="flex items-center bg-white rounded-lg border border-gray-200 shadow-2xs overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  onClick={() => updateExamFontIdx(examFontIdx - 1)}
+                  disabled={examFontIdx === 0}
+                  className="w-8 h-7 sm:h-8 flex items-center justify-center text-xs font-extrabold text-gray-700 hover:bg-gray-100 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  aria-label="Perkecil ukuran font"
+                  title="Perkecil ukuran font"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateExamFontIdx(DEFAULT_EXAM_FONT_IDX)}
+                  className={`w-[38px] h-7 sm:h-8 flex items-center justify-center text-[10px] font-bold hover:bg-gray-100 transition border-x border-gray-200 tabular-nums cursor-pointer ${examFontIdx === DEFAULT_EXAM_FONT_IDX ? "text-gray-500" : "text-blue-700 bg-blue-50/70"}`}
+                  aria-label="Reset ukuran font ke 100%"
+                  title="Klik untuk reset ukuran font ke 100%"
+                >
+                  {Math.round(examFontScale * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateExamFontIdx(examFontIdx + 1)}
+                  disabled={examFontIdx === EXAM_FONT_STEPS.length - 1}
+                  className="w-8 h-7 sm:h-8 flex items-center justify-center text-xs font-extrabold text-gray-700 hover:bg-gray-100 active:bg-blue-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  aria-label="Perbesar ukuran font"
+                  title="Perbesar ukuran font"
+                >
+                  A+
+                </button>
+              </div>
 
-            {/* Mobile / Compact Nav Toggle */}
-            {isCompactLayout !== false && (
-              <button
-                onClick={() => setShowMobileNav(!showMobileNav)}
-                className={`${isCompactLayout === null ? "lg:hidden " : ""}p-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200 transition`}
-                aria-label="Navigasi Soal"
-                title="Navigasi Soal"
-              >
-                <Grid3X3 size={18} />
-              </button>
-            )}
-            {/* Reserve the save indicator's width so typing cannot reflow the header. */}
-            <div
-              className={`flex w-11 shrink-0 items-center justify-center gap-1 px-1 py-1 bg-orange-100 text-orange-700 rounded-lg text-[10px] font-bold tabular-nums ${unsavedCount > 0 ? "animate-pulse" : "invisible"}`}
-              aria-hidden={unsavedCount === 0}
-              title={unsavedCount > 0 ? `${unsavedCount} jawaban sedang disimpan...` : undefined}
-            >
-              ⏳ {unsavedCount > 99 ? "99+" : unsavedCount}
-            </div>
-            <div className={`flex items-center gap-1.5 md:gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-gradient-to-r rounded-lg md:rounded-xl shadow-inner font-mono font-bold text-base md:text-xl transition-colors ${timeLeft < 300 ? 'from-red-600 to-rose-500 text-white shadow-red-200 animate-pulse' : 'from-gray-100 to-gray-50 text-gray-800 border'}`}>
-              <Clock size={16} className="md:w-5 md:h-5" />
-              {formatTime(timeLeft)}
+              {/* Fullscreen Fallback Toggle */}
+              {!isFullscreen && hasStarted && !hasSubmitted.current && (
+                <button
+                  onClick={enterFullscreen}
+                  className="w-8 h-7 sm:h-8 flex items-center justify-center rounded-lg bg-orange-100 text-orange-600 hover:bg-orange-200 transition shrink-0"
+                  aria-label="Kembali ke fullscreen"
+                  title="Kembali ke fullscreen"
+                >
+                  <Maximize2 size={15} />
+                </button>
+              )}
+
+              {/* Mobile / Compact Nav Toggle */}
+              {isCompactLayout !== false && (
+                <button
+                  onClick={() => setShowMobileNav(!showMobileNav)}
+                  className={`${isCompactLayout === null ? "lg:hidden " : ""}h-7 sm:h-8 px-2 flex items-center justify-center gap-1 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition shrink-0 text-xs font-bold`}
+                  aria-label="Navigasi Soal"
+                  title="Navigasi Soal"
+                >
+                  <Grid3X3 size={15} />
+                  <span className="hidden xs:inline sm:inline">Soal</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1403,7 +1433,7 @@ export default function ClientMengerjakanUjian({
               >
                 <CheckCircle2 size={16} /> Selesai Ujian
               </button>
-              <div className="flex gap-3 text-[10px] font-semibold text-gray-500 justify-center">
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[10px] font-semibold text-gray-500 justify-center">
                 <div className="flex items-center gap-1"><div className="w-3 h-3 bg-green-500 rounded border border-green-600"></div> Tersimpan</div>
                 <div className="flex items-center gap-1"><div className="w-3 h-3 bg-yellow-400 rounded border border-yellow-500"></div> Belum Save</div>
                 <div className="flex items-center gap-1"><div className="w-3 h-3 bg-orange-400 rounded border border-orange-500"></div> Ragu</div>
@@ -1415,13 +1445,13 @@ export default function ClientMengerjakanUjian({
 
         {/* Soal Content */}
         <div
-          className={`exam-font-scaled flex-1 min-h-0 overflow-y-auto ${isCompactLayout === false ? "w-4/5 p-8" : isCompactLayout === null ? "w-full lg:w-4/5 p-4 lg:p-8" : "w-full p-4"} mx-auto scroll-smooth pb-8`}
+          className={`exam-font-scaled flex-1 min-h-0 overflow-y-auto ${isCompactLayout === false ? "w-4/5 p-8" : isCompactLayout === null ? "w-full lg:w-4/5 p-3 sm:p-4 lg:p-8" : "w-full p-3 sm:p-4"} mx-auto scroll-smooth pb-8`}
           data-scaled={examFontScale !== 1 ? "true" : "false"}
           style={{ "--exam-font-scale": examFontScale } as CSSProperties}
         >
           
           {failedSaveCount > 0 && (
-            <div className="bg-red-50 border-l-4 border-red-500 p-4 mb-4 md:mb-6 rounded-r-xl shadow-sm animate-pulse">
+            <div className="bg-red-50 border-l-4 border-red-500 p-3.5 sm:p-4 mb-3.5 md:mb-6 rounded-r-xl shadow-sm animate-pulse">
               <h3 className="font-bold text-sm text-red-700 mb-1 flex items-center gap-2">
                 <AlertTriangle size={16} /> {failedSaveCount} jawaban belum tersimpan ke server.
               </h3>
@@ -1432,11 +1462,11 @@ export default function ClientMengerjakanUjian({
           )}
 
           {soal.perintah && (
-            <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-4 md:mb-6 rounded-r-xl shadow-sm">
-              <h3 className="font-bold text-sm text-blue-900 mb-1 flex items-center gap-2">
-                <Grid3X3 size={16} /> Arah Pengerjaan Bagian {readableType}
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-3 sm:p-4 mb-3.5 md:mb-6 rounded-r-xl shadow-sm">
+              <h3 className="font-bold text-xs sm:text-sm text-blue-900 mb-1 flex items-center gap-2">
+                <Grid3X3 size={15} className="shrink-0" /> Arah Pengerjaan Bagian {readableType}
               </h3>
-              <SoalText html={soal.perintah} className="text-sm text-blue-800 prose prose-sm max-w-none" />
+              <SoalText html={soal.perintah} className="text-sm text-blue-800 prose prose-sm max-w-none break-words" />
             </div>
           )}
 
@@ -1445,8 +1475,8 @@ export default function ClientMengerjakanUjian({
             const parentSoal = examData.soal.find((s: any) => s.soalId === soal.grupSoalId);
             if (!parentSoal) return null;
             return (
-              <div className="bg-purple-50/50 rounded-3xl p-6 md:p-8 shadow-sm border-2 border-purple-200 mb-4">
-                <div className="flex items-center gap-2 mb-3">
+              <div className="bg-purple-50/50 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 md:p-8 shadow-sm border-2 border-purple-200 mb-4 overflow-x-auto">
+                <div className="flex items-center gap-2 mb-2.5 sm:mb-3">
                   <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-1 rounded-md bg-purple-100 text-purple-600">Bacaan Qiro&apos;ah</span>
                 </div>
                 {parentSoal.gambarUrl && (
@@ -1457,22 +1487,22 @@ export default function ClientMengerjakanUjian({
                 )}
                 <SoalText
                   html={parentSoal.pertanyaan}
-                  className="text-base md:text-lg font-medium text-gray-800 leading-relaxed font-serif prose max-w-none block"
+                  className="text-base md:text-lg font-medium text-gray-800 leading-relaxed font-serif prose max-w-none block break-words"
                 />
               </div>
             );
           })()}
 
-          <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 shadow-sm border border-gray-100 mb-5 sm:mb-6">
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 md:p-8 shadow-sm border border-gray-100 mb-4 sm:mb-6 overflow-x-auto">
             {soal.gambarUrl && (
-              <div className="mb-6 flex justify-center">
+              <div className="mb-5 sm:mb-6 flex justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={soal.gambarUrl} alt="Soal Image" className="max-w-full max-h-[300px] rounded-xl border border-gray-200 shadow-sm" />
               </div>
             )}
             <SoalText
               html={soal.pertanyaan}
-              className="text-base md:text-xl font-medium text-gray-800 leading-relaxed font-serif prose max-w-none block"
+              className="text-base md:text-xl font-medium text-gray-800 leading-relaxed font-serif prose max-w-none block break-words"
             />
           </div>
 
@@ -1486,26 +1516,26 @@ export default function ClientMengerjakanUjian({
 
         {/* Footer Navigation Area */}
         <div
-          className="w-full shrink-0 bg-white border-t p-3 sm:p-4 flex gap-2 md:gap-4 justify-between items-center z-20 shadow-[0_-10px_40px_-5px_rgba(0,0,0,0.05)]"
+          className="w-full shrink-0 bg-white border-t px-2.5 py-2.5 sm:p-4 flex gap-2 md:gap-4 justify-between items-center z-20 shadow-[0_-10px_40px_-5px_rgba(0,0,0,0.05)]"
           style={isCompactLayout === false ? undefined : {
-            paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",
-            paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-            paddingRight: "max(0.75rem, env(safe-area-inset-right))",
+            paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))",
+            paddingLeft: "max(0.625rem, env(safe-area-inset-left))",
+            paddingRight: "max(0.625rem, env(safe-area-inset-right))",
           }}
         >
           <button
             onClick={() => setCurrentIdx(Math.max(0, currentIdx - 1))}
             disabled={currentIdx === 0}
-            className="px-2 md:px-5 py-2.5 sm:py-3 rounded-xl bg-gray-100 font-bold text-gray-700 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition flex gap-1 sm:gap-2 items-center flex-1 sm:flex-none justify-center text-[11px] sm:text-sm"
+            className="px-2 sm:px-4 md:px-5 py-2.5 sm:py-3 rounded-xl bg-gray-100 font-bold text-gray-700 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition flex gap-1 sm:gap-2 items-center flex-1 sm:flex-none justify-center text-xs sm:text-sm whitespace-nowrap"
           >
-            <ChevronLeft size={18} /> <span className="hidden sm:inline">Soal</span> Sebelumnya
+            <ChevronLeft size={17} className="shrink-0" /> <span className="hidden sm:inline">Soal</span> Sebelumnya
           </button>
 
           <button
             onClick={toggleRagu}
-            className={`px-3 md:px-5 py-2.5 sm:py-3 rounded-xl font-bold flex gap-1 sm:gap-2 items-center transition border flex-1 sm:flex-none justify-center text-[11px] sm:text-sm ${soal.rpiId === 'RAGU' ? 'bg-orange-50 border-orange-300 text-orange-600' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+            className={`px-2.5 sm:px-4 md:px-5 py-2.5 sm:py-3 rounded-xl font-bold flex gap-1 sm:gap-2 items-center transition border flex-1 sm:flex-none justify-center text-xs sm:text-sm whitespace-nowrap ${soal.rpiId === 'RAGU' ? 'bg-orange-50 border-orange-300 text-orange-600' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}
           >
-            {soal.rpiId === 'RAGU' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            {soal.rpiId === 'RAGU' ? <CheckCircle2 size={15} className="shrink-0" /> : <AlertTriangle size={15} className="shrink-0" />}
             <span>Ragu<span className="hidden sm:inline">-Ragu</span></span>
           </button>
 
@@ -1514,12 +1544,12 @@ export default function ClientMengerjakanUjian({
               if (isLastQuestion) setShowSummary(true);
               else setCurrentIdx(Math.min(examData.soal.length - 1, currentIdx + 1));
             }}
-            className="px-2 md:px-5 py-2.5 sm:py-3 rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700 shadow-md shadow-blue-200 transition flex gap-1 sm:gap-2 items-center flex-1 sm:flex-none justify-center text-[11px] sm:text-sm"
+            className="px-2 sm:px-4 md:px-5 py-2.5 sm:py-3 rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700 shadow-md shadow-blue-200 transition flex gap-1 sm:gap-2 items-center flex-1 sm:flex-none justify-center text-xs sm:text-sm whitespace-nowrap"
           >
             {isLastQuestion ? (
-              <><span className="hidden sm:inline">Selesai</span> Akhiri <CheckCircle2 size={18} /></>
+              <><span className="hidden sm:inline">Selesai</span> Akhiri <CheckCircle2 size={17} className="shrink-0" /></>
             ) : (
-              <><span className="hidden sm:inline">Soal</span> Berikutnya <ChevronRight size={18} /></>
+              <><span className="hidden sm:inline">Soal</span> Berikutnya <ChevronRight size={17} className="shrink-0" /></>
             )}
           </button>
         </div>

@@ -401,6 +401,18 @@ export async function submitSesiUjianSantri(sesiId: string, reason: string) {
           })
         );
       } else {
+        // JANGAN timpa nilai lama bila submit otomatis karena habis waktu (TIME_UP)
+        // dan santri sudah punya nilai untuk kolom ini (dari sesi lain yang selesai).
+        // Sesi basi yang auto-submit tidak boleh merusak nilai yang sudah benar.
+        // Insiden 1 Des 2026: sesi Usbu 2 Naufal (Akbarnas B) auto-submit TIME_UP
+        // menimpa nilaiUsbu2 80/30/26 menjadi 31/2/0; 24 santri lain nyaris kena.
+        if (
+          reason === "TIME_UP" &&
+          (existing as Record<string, unknown>)[q.fieldToUpdate] !== null &&
+          (existing as Record<string, unknown>)[q.fieldToUpdate] !== undefined
+        ) {
+          continue;
+        }
         // Update existing + hitung nilaiAkhir
         const updatedData: any = { [q.fieldToUpdate]: q.nilaiAkhir };
 

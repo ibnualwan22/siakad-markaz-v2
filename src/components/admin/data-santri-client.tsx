@@ -19,6 +19,7 @@ const COLUMN_DEFS = [
   { key: "bulanKe", label: "Bulan Ke" },
   { key: "kategori", label: "Kategori" },
   { key: "noWaSantri", label: "No. WA Santri" },
+  { key: "noWaWali", label: "No. WA Wali" },
   { key: "gender", label: "Gender" },
 ] as const;
 
@@ -200,6 +201,7 @@ export function DataSantriClient({
       bulanKe: "Bulan Ke",
       kategori: "Kategori",
       noWaSantri: "No. WA Santri",
+      noWaWali: "No. WA Wali",
       gender: "Gender",
     };
 
@@ -349,6 +351,7 @@ export function DataSantriClient({
                   { field: "bulanKe" as SortField, label: "Bulan Ke", sortable: true },
                   { field: "" as SortField, label: "Kategori", sortable: false },
                   { field: "" as SortField, label: "No. WA Santri", sortable: false },
+                  { field: "" as SortField, label: "No. WA Wali", sortable: false },
                   { field: "" as SortField, label: "Gender", sortable: false },
                   { field: "" as SortField, label: "Aksi", sortable: false },
                 ]).map((col, i) => (
@@ -366,7 +369,7 @@ export function DataSantriClient({
             <tbody className="divide-y divide-[var(--color-surface)]">
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-16 text-center">
+                  <td colSpan={13} className="px-4 py-16 text-center">
                     <Users size={48} className="mx-auto text-[var(--color-text-subtle)] mb-3" />
                     <p className="text-sm font-bold text-[var(--color-text-muted)]">Tidak ada data santri yang cocok</p>
                     <p className="text-xs text-[var(--color-text-subtle)] mt-1">Coba ubah filter atau kata kunci pencarian</p>
@@ -374,6 +377,7 @@ export function DataSantriClient({
                 </tr>
               ) : paginated.map((r, i) => {
                 const waNum = normalizeWaNumber(r.noWaSantri);
+                const waNumWali = normalizeWaNumber(r.noWaWali);
                 return (
                   <tr key={r.id} className={`transition-colors ${r.isCheckedOut ? "bg-red-50/50 hover:bg-red-50" : "hover:bg-[var(--color-primary-50)]/30"}`}>
                     <td className="px-4 py-3 text-[var(--color-text-subtle)] font-semibold">{(safePage - 1) * perPage + i + 1}</td>
@@ -424,6 +428,32 @@ export function DataSantriClient({
                             <Copy size={12} />
                           </button>
                           <span className="text-xs text-[var(--color-text-muted)] font-mono hidden xl:inline">{r.noWaSantri}</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[var(--color-text-subtle)]">-</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {r.noWaWali && r.noWaWali !== "-" ? (
+                        <div className="flex items-center gap-1.5">
+                          <a
+                            href={`https://wa.me/${waNumWali}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 text-[var(--color-primary)] hover:text-[var(--color-primary-dark)] font-semibold text-xs bg-[var(--color-primary-50)] hover:bg-[var(--color-primary-100)] px-2 py-1 rounded-lg border border-[var(--color-primary-100)] transition"
+                            title="Buka WhatsApp"
+                          >
+                            <Phone size={12} />
+                            WA
+                          </a>
+                          <button
+                            onClick={() => copyWa(r.noWaWali)}
+                            className="text-[var(--color-text-subtle)] hover:text-[var(--color-text-muted)] p-1 rounded-lg hover:bg-[var(--color-surface)] transition"
+                            title="Salin nomor"
+                          >
+                            <Copy size={12} />
+                          </button>
+                          <span className="text-xs text-[var(--color-text-muted)] font-mono hidden xl:inline">{r.noWaWali}</span>
                         </div>
                       ) : (
                         <span className="text-xs text-[var(--color-text-subtle)]">-</span>

@@ -16,6 +16,7 @@ export type MasterSantri = {
   tanggalLahir?: string | null;
   alamat?: string | null;
   noWaSantri: string;
+  noWaWali: string;
   kabupaten: string;
   bulanKe: number;
   isCheckedOut: boolean;
@@ -54,6 +55,7 @@ export async function getMasterSantriList(): Promise<MasterSantri[]> {
       tanggalLahir: s.tanggal_lahir ?? null,
       alamat: s.alamat ?? "",
       noWaSantri: s.noWaSantri ?? "-",
+      noWaWali: s.noWaWali ?? "-",
       kabupaten: s.kabupaten ?? "-",
       bulanKe: s.bulanKe ?? 0,
       isCheckedOut: s.isCheckedOut ?? false,
@@ -90,6 +92,7 @@ export async function getMasterSantriById(
       tanggalLahir: s.tanggal_lahir ?? null,
       alamat: s.alamat ?? "",
       noWaSantri: s.noWaSantri ?? "-",
+      noWaWali: s.noWaWali ?? "-",
       kabupaten: s.kabupaten ?? "-",
       bulanKe: s.bulanKe ?? 0,
       isCheckedOut: s.isCheckedOut ?? false,

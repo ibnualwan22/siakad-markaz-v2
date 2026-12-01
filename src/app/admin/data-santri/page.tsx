@@ -26,6 +26,7 @@ export type SantriDufahRow = {
   programKategori: string;
   dufahNama: string;
   noWaSantri: string;
+  noWaWali: string;
   isCheckedOut?: boolean;
 };
 
@@ -83,6 +84,7 @@ export default async function DataSantriPage() {
       programKategori: riwayat?.program?.kategori ?? "REGULER",
       dufahNama: riwayat?.dufahNama ?? ms.dufahNama ?? "",
       noWaSantri: ms.noWaSantri,
+      noWaWali: ms.noWaWali,
       isCheckedOut: ms.isCheckedOut,
     };
   });

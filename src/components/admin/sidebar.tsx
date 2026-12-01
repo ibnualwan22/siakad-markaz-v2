@@ -91,6 +91,7 @@ const navigationGroups: NavGroup[] = [
       { href: "/admin/absensi/kegiatan/buka-sesi", label: "Buka Sesi Absen", icon: QrCode, permissionId: "absen_kegiatan", keywords: "qr kegiatan" },
       { href: "/admin/absensi/kegiatan/scan", label: "Scan Absen", icon: ScanLine, permissionId: ["pengaturan_kegiatan", "scan_absen_kegiatan"], keywords: "kamera qr barcode" },
       { href: "/admin/absensi/tabirot", label: "Absen Ta'birot", icon: Users, permissionId: "absen_tabirot", keywords: "tabirot kelompok" },
+      { href: "/admin/taftis", label: "Taftis Atribut", icon: ShieldCheck, permissionId: ["taftis", "taftis_edit"], keywords: "taftis kerapian atribut mukholif" },
       { href: "/admin/absensi/perizinan", label: "Perizinan Santri", icon: FileText, permissionId: "perizinan_harian", keywords: "izin sakit tasrih keluar" },
       { href: "/admin/absensi/perizinan/data", label: "Data Santri Izin", icon: ClipboardList, permissionId: "perizinan_data", keywords: "daftar izin pulang" },
     ],

@@ -127,6 +127,7 @@ model SantriInternal {
   perangkatSantriList       PerangkatSantri[]
   langgananWebPushSantriList LanggananWebPushSantri[]
   pengumumanDibacaList      PengumumanDibaca[]
+  taftisPelanggaranList     TaftisPelanggaran[]
 }
 
 // OTP verifikasi nomor WhatsApp santri (untuk Bot WA Siakad)
@@ -2025,4 +2026,42 @@ model SsoConsumedToken {
   jti        String   @id
   aud        String
   consumedAt DateTime @default(now())
+}
+
+// ===== TAFTIS KERAPIAN ATRIBUT SANTRI =====
+// Pencatatan harian mukholif atribut santri beserta foto penguat (opsional).
+model TaftisPelanggaran {
+  id            String         @id @default(cuid())
+  tanggal       DateTime       @db.Date
+  santriId      String
+  santriNama    String
+  santriKelas   String?
+  santriSakan   String?
+  pelanggaran   String
+  fotoUrl       String?
+  fotoPublicId  String?
+  dicatatOlehId String?
+  dicatatOleh   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  santri SantriInternal @relation(fields: [santriId], references: [id], onDelete: Cascade)
+
+  @@index([tanggal])
+  @@index([santriId])
+}
+
+// Log pengiriman WA laporan Taftis harian (1 baris per tanggal).
+// Menjamin cron otomatis jam 10:00 WIB maksimal mengirim 1x per hari dan
+// otomatis skip bila hari tersebut sudah dikirim manual.
+model TaftisWaLog {
+  id          String   @id @default(cuid())
+  tanggal     DateTime @db.Date @unique
+  triggerType String   // "MANUAL" | "AUTO"
+  sentById    String?
+  sentByNama  String?
+  jumlahData  Int      @default(0)
+  sendCount   Int      @default(1)
+  sentAt      DateTime @default(now())
+  lastSentAt  DateTime @default(now())
 }

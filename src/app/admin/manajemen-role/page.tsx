@@ -75,6 +75,8 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   { id: "scan_absen_kegiatan", label: "Scan Absen Kegiatan", desc: "Akses scan QR kehadiran di gerbang (tanpa bisa membuka/menutup sesi)", category: "Divisi Absensi", type: "aksi" },
   { id: "ubudiyah", label: "Ubudiyah (Lihat)", desc: "Akses melihat data Qism Ubudiyah dan rekap absensi ubudiyah", category: "Divisi Absensi", type: "lihat" },
   { id: "ubudiyah_edit", label: "Ubudiyah (Aksi)", desc: "Akses menunjuk dan menonaktifkan Qism Ubudiyah", category: "Divisi Absensi", type: "aksi" },
+  { id: "taftis", label: "Taftis Atribut (Lihat)", desc: "Akses melihat daftar harian mukholif kerapian atribut santri", category: "Divisi Absensi", type: "lihat" },
+  { id: "taftis_edit", label: "Taftis Atribut (Aksi)", desc: "Akses menambah/menghapus mukholif atribut & mengirim laporan WA Taftis", category: "Divisi Absensi", type: "aksi" },
 
   // Divisi Perizinan
   { id: "perizinan_harian", label: "Izin Harian (Lihat)", desc: "Akses melihat & membuat izin harian kelas", category: "Divisi Perizinan", type: "lihat" },

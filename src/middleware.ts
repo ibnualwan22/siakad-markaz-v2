@@ -24,7 +24,12 @@ export async function middleware(request: NextRequest) {
   const sessionToken = request.cookies.get('session')?.value;
 
   // Jika mencoba akses route terproteksi tanpa token, redirect ke login
-  if (!sessionToken && (pathname.startsWith('/admin') || pathname.startsWith('/portal'))) {
+  if (
+    !sessionToken &&
+    (pathname.startsWith('/admin') ||
+      pathname.startsWith('/portal') ||
+      pathname.startsWith('/roadshow'))
+  ) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 

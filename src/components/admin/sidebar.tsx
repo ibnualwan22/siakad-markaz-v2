@@ -194,6 +194,7 @@ const navigationGroups: NavGroup[] = [
   {
     title: "Publikasi & Layanan",
     items: [
+      { href: "/roadshow", label: "Roadshow Markaz", icon: MapPin, permissionId: ["roadshow", "roadshow_edit", "roadshow_absensi", "roadshow_nilai", "roadshow_syahadah"], keywords: "roadshow kerjasama lembaga luar" },
       { href: "/admin/checkout", label: "Check Out Santri", icon: DoorOpen, permissionId: "checkout_pengajuan", keywords: "pulang berhenti keluar" },
       { href: "/admin/notifikasi", label: "Notifikasi Pengumuman", icon: Bell, permissionId: "notifikasi_kelola", keywords: "broadcast push fcm" },
       { href: "/admin/manajemen-konten/agenda", label: "Agenda Rutinan", icon: CalendarDays, permissionId: "agenda_rutinan", keywords: "jadwal kegiatan" },

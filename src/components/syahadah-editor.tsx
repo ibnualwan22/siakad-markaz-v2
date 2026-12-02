@@ -23,6 +23,7 @@ type SyahadahEditorProps = {
   isTurats?: boolean;
   isMartabah?: boolean;
   isCac?: boolean;
+  customSave?: (layout: LayoutData) => Promise<boolean>;
 };
 
 const STEP_OPTIONS = [0.5, 1, 2, 5];
@@ -41,6 +42,7 @@ export function SyahadahEditor({
   isTurats = false,
   isMartabah = false,
   isCac = false,
+  customSave,
 }: SyahadahEditorProps) {
   const router = useRouter();
   const [layout, setLayout] = useState<LayoutData>(initialLayout);
@@ -77,6 +79,15 @@ export function SyahadahEditor({
     setSaving(true);
     setSaved(false);
     try {
+      if (customSave) {
+        const ok = await customSave(layout);
+        if (ok) {
+          setSaved(true);
+          router.refresh();
+          setTimeout(() => setSaved(false), 2500);
+        }
+        return;
+      }
       const res = await fetch("/api/admin/syahadah-layout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -97,7 +108,7 @@ export function SyahadahEditor({
     } finally {
       setSaving(false);
     }
-  }, [layout, mode, riwayatId, programId, musyarokah]);
+  }, [layout, mode, riwayatId, programId, musyarokah, isCac, isMartabah, isTurats, customSave, router]);
 
   // Keyboard handler
   useEffect(() => {

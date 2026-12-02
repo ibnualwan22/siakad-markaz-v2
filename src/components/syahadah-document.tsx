@@ -30,6 +30,8 @@ type SyahadahDocumentProps = {
       nama_mudir_arab: string;
       teks_dufah_akbarnas_arab?: string | null;
       teks_dufah_arab?: string | null;
+      ttdUrl?: string | null;
+      bgUrl?: string | null;
     };
     nilaiRows: Array<{
       mapelId: string;
@@ -103,7 +105,7 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
         onClick={() => editorMode && onSelectElement?.(null as any)}
       >
         <img
-          src="/images/syahadah-bg.png"
+          src={data.template.bgUrl || "/images/syahadah-bg.png"}
           alt=""
           style={{
             position: "absolute",
@@ -530,7 +532,7 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
                 {/* Tanda Tangan */}
                 <img
                   {...elProps("tandaTangan", editorMode, selectedElement, onSelectElement, "Tanda Tangan")}
-                  src="/images/signature.png"
+                  src={data.template.ttdUrl || "/images/signature.png"}
                   alt="Tanda Tangan"
                   style={{
                     position: "absolute",

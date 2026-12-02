@@ -113,5 +113,12 @@ export async function resolvePostLoginRedirect(
   if (perms.includes("*") || perms.includes("absen_kelas")) {
     return "/admin/absensi/kelas";
   }
+  const hasAdminCore = perms.some(
+    (p) => !p.startsWith("roadshow")
+  );
+  const hasRoadshow = perms.some((p) => p.startsWith("roadshow"));
+  if (hasRoadshow && !hasAdminCore) {
+    return "/roadshow";
+  }
   return "/admin/dashboard";
 }

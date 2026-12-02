@@ -2065,3 +2065,275 @@ model TaftisWaLog {
   sentAt      DateTime @default(now())
   lastSentAt  DateTime @default(now())
 }
+
+// ===== ROADSHOW MARKAZ ARABIYAH (/roadshow) =====
+// Portal terpisah untuk pengelolaan kerjasama Roadshow Markaz Arabiyah dengan
+// lembaga pendidikan luar markaz (mandiri dari data reguler SIAKAD).
+
+model RoadshowEvent {
+  id             String    @id @default(cuid())
+  nama           String
+  lembagaMitra   String
+  kota           String?
+  tanggalMulai   DateTime? @db.Date
+  tanggalSelesai DateTime? @db.Date
+  jumlahUsbu     Int       @default(2) // 1, 2, atau 3
+  status         String    @default("AKTIF") // "AKTIF" | "SELESAI" | "ARSIP"
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  programs        RoadshowProgram[]
+  kelasList       RoadshowKelas[]
+  santriList      RoadshowSantri[]
+  sesiList        RoadshowSesi[]
+  pengajarList    RoadshowPengajar[]
+  jadwalList      RoadshowJadwal[]
+  absenSesiList   RoadshowAbsenSesi[]
+  nilaiList       RoadshowNilai[]
+  syahadahConfig  RoadshowSyahadahConfig?
+  layoutOverrides RoadshowSyahadahLayoutOverride[]
+
+  @@index([status])
+}
+
+model RoadshowProgram {
+  id        String   @id @default(cuid())
+  eventId   String
+  namaIndo  String
+  namaArab  String
+  kkm       Float    @default(60)
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event          RoadshowEvent                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mapelList      RoadshowMapel[]
+  kelasList      RoadshowKelas[]
+  layoutOverride RoadshowSyahadahLayoutOverride?
+
+  @@index([eventId])
+}
+
+model RoadshowMapel {
+  id        String   @id @default(cuid())
+  programId String
+  namaIndo  String
+  namaArab  String
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now())
+
+  program    RoadshowProgram  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  jadwalList RoadshowJadwal[]
+  nilaiList  RoadshowNilai[]
+
+  @@index([programId])
+}
+
+model RoadshowKelas {
+  id        String   @id @default(cuid())
+  eventId   String
+  programId String
+  nama      String
+  waliKelas String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event         RoadshowEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  program       RoadshowProgram     @relation(fields: [programId], references: [id], onDelete: Cascade)
+  santriList    RoadshowSantri[]
+  jadwalList    RoadshowJadwal[]
+  absenSesiList RoadshowAbsenSesi[]
+
+  @@index([eventId])
+  @@index([programId])
+}
+
+model RoadshowSantri {
+  id             String   @id @default(cuid())
+  eventId        String
+  kelasId        String?
+  nama           String
+  namaArab       String?
+  gender         String   @default("BANIN") // "BANIN" | "BANAT"
+  tempatLahir    String?
+  tanggalLahir   String?
+  alamat         String?
+  noSyahadah     String?
+  statusSyahadah String   @default("LULUS") // "LULUS" | "MUSYAROKAH"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  event          RoadshowEvent                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kelas          RoadshowKelas?                   @relation(fields: [kelasId], references: [id], onDelete: SetNull)
+  absenList      RoadshowAbsenSantri[]
+  nilaiList      RoadshowNilai[]
+  layoutOverride RoadshowSyahadahLayoutOverride?
+
+  @@index([eventId])
+  @@index([kelasId])
+}
+
+model RoadshowSesi {
+  id         String @id @default(cuid())
+  eventId    String
+  nomorSesi  Int
+  nama       String
+  jamMulai   String // "08:00"
+  jamSelesai String // "09:30"
+
+  event         RoadshowEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  jadwalList    RoadshowJadwal[]
+  absenSesiList RoadshowAbsenSesi[]
+
+  @@unique([eventId, nomorSesi])
+  @@index([eventId])
+}
+
+model RoadshowPengajar {
+  id         String   @id @default(cuid())
+  eventId    String
+  userId     String?  // Opsional: tautkan ke akun User SIAKAD
+  nama       String
+  noHp       String?
+  keterangan String?
+  createdAt  DateTime @default(now())
+
+  event         RoadshowEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  jadwalList    RoadshowJadwal[]
+  absenPengajar RoadshowAbsenPengajar[]
+
+  @@index([eventId])
+  @@index([userId])
+}
+
+model RoadshowJadwal {
+  id         String   @id @default(cuid())
+  eventId    String
+  kelasId    String
+  hari       String   // "SENIN" | "SELASA" | "RABU" | "KAMIS" | "JUMAT" | "SABTU" | "AHAD"
+  sesiId     String
+  mapelId    String?
+  pengajarId String
+  createdAt  DateTime @default(now())
+
+  event    RoadshowEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kelas    RoadshowKelas    @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+  sesi     RoadshowSesi     @relation(fields: [sesiId], references: [id], onDelete: Cascade)
+  mapel    RoadshowMapel?   @relation(fields: [mapelId], references: [id], onDelete: SetNull)
+  pengajar RoadshowPengajar @relation(fields: [pengajarId], references: [id], onDelete: Cascade)
+
+  @@unique([kelasId, hari, sesiId, pengajarId])
+  @@index([eventId])
+  @@index([kelasId])
+  @@index([pengajarId])
+}
+
+model RoadshowAbsenSesi {
+  id          String   @id @default(cuid())
+  eventId     String
+  kelasId     String
+  sesiId      String
+  tanggal     String   // "YYYY-MM-DD"
+  catatan     String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event         RoadshowEvent           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kelas         RoadshowKelas           @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+  sesi          RoadshowSesi            @relation(fields: [sesiId], references: [id], onDelete: Cascade)
+  absenSantri   RoadshowAbsenSantri[]
+  absenPengajar RoadshowAbsenPengajar[]
+
+  @@unique([kelasId, sesiId, tanggal])
+  @@index([eventId])
+  @@index([tanggal])
+}
+
+model RoadshowAbsenSantri {
+  id          String  @id @default(cuid())
+  absenSesiId String
+  santriId    String
+  status      String  @default("HADIR") // "HADIR" | "SAKIT" | "IZIN" | "ALPHA"
+  keterangan  String?
+
+  absenSesi RoadshowAbsenSesi @relation(fields: [absenSesiId], references: [id], onDelete: Cascade)
+  santri    RoadshowSantri    @relation(fields: [santriId], references: [id], onDelete: Cascade)
+
+  @@unique([absenSesiId, santriId])
+  @@index([santriId])
+}
+
+model RoadshowAbsenPengajar {
+  id            String  @id @default(cuid())
+  absenSesiId   String
+  pengajarId    String
+  status        String  @default("HADIR") // "HADIR" | "BADAL" | "IZIN" | "ALPHA"
+  penggantiNama String?
+  keterangan    String?
+
+  absenSesi RoadshowAbsenSesi @relation(fields: [absenSesiId], references: [id], onDelete: Cascade)
+  pengajar  RoadshowPengajar  @relation(fields: [pengajarId], references: [id], onDelete: Cascade)
+
+  @@unique([absenSesiId, pengajarId])
+  @@index([pengajarId])
+}
+
+model RoadshowNilai {
+  id        String   @id @default(cuid())
+  eventId   String
+  santriId  String
+  mapelId   String
+  usbu      Int      // 1, 2, atau 3
+  skor      Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event  RoadshowEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  santri RoadshowSantri @relation(fields: [santriId], references: [id], onDelete: Cascade)
+  mapel  RoadshowMapel  @relation(fields: [mapelId], references: [id], onDelete: Cascade)
+
+  @@unique([santriId, mapelId, usbu])
+  @@index([eventId])
+  @@index([santriId])
+  @@index([mapelId])
+}
+
+model RoadshowSyahadahConfig {
+  id                  String   @id @default(cuid())
+  eventId             String   @unique
+  tglCetakIndo        String   @default("")
+  tglCetakArab        String   @default("")
+  tglMulaiIndo        String?
+  tglMulaiArab        String?
+  tglSelesaiIndo      String?
+  tglSelesaiArab      String?
+  namaMudirIndo       String   @default("")
+  namaMudirArab       String   @default("")
+  jabatanMudirIndo    String   @default("Direktur Markaz Arabiyah")
+  jabatanMudirArab    String   @default("مدير مركز العربية")
+  teksKegiatanArab    String?
+  ttdUrl              String?
+  bgUrl               String?
+  layoutData          Json?
+  musyarokahLayoutData Json?
+  updatedAt           DateTime @updatedAt
+
+  event RoadshowEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model RoadshowSyahadahLayoutOverride {
+  id                   String   @id @default(cuid())
+  eventId              String
+  programId            String?  @unique
+  santriId             String?  @unique
+  layoutData           Json
+  musyarokahLayoutData Json?
+  updatedAt            DateTime @updatedAt
+
+  event   RoadshowEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  program RoadshowProgram? @relation(fields: [programId], references: [id], onDelete: Cascade)
+  santri  RoadshowSantri?  @relation(fields: [santriId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+}

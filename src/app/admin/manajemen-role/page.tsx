@@ -166,6 +166,13 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   // Markaz Turats
   { id: "osim_manage", label: "Kelola OSIM", desc: "Akses mengelola anggota OSIM dan pemilihan OSIM Markaz Turats", category: "Markaz Turats", type: "aksi" },
   { id: "osim_syahadah", label: "Cetak Syahadah OSIM", desc: "Akses mencetak syahadah anggota OSIM dan mengatur template & layout-nya", category: "Markaz Turats", type: "aksi" },
+
+  // Roadshow Markaz Arabiyah
+  { id: "roadshow", label: "Portal Roadshow (Lihat)", desc: "Akses membuka portal terpisah Roadshow Markaz Arabiyah (/roadshow)", category: "Roadshow Markaz Arabiyah", type: "lihat" },
+  { id: "roadshow_edit", label: "Portal Roadshow (Aksi)", desc: "Akses mengelola kegiatan, program, kelas, santri, sesi jam masuk, dan jadwal pengajar Roadshow", category: "Roadshow Markaz Arabiyah", type: "aksi" },
+  { id: "roadshow_absensi", label: "Absensi & Rekap Roadshow", desc: "Akses mengisi absensi santri/pengajar serta melihat rekap kehadiran & rekap pengajar Roadshow", category: "Roadshow Markaz Arabiyah", type: "aksi" },
+  { id: "roadshow_nilai", label: "Input Nilai Usbu'i Roadshow", desc: "Akses menginput & mengedit nilai usbu'i (1-3 usbu') dan melihat peringkat Roadshow", category: "Roadshow Markaz Arabiyah", type: "aksi" },
+  { id: "roadshow_syahadah", label: "Syahadah & Layout Roadshow", desc: "Akses mengatur template syahadah, layout editor, dan mencetak syahadah Roadshow", category: "Roadshow Markaz Arabiyah", type: "aksi" },
 ];
 
 type ModuleRow = {

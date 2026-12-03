@@ -41,25 +41,24 @@ export async function GET(req: Request) {
     prisma.roadshowSantri.findMany({
       where: {
         eventId,
-      ...(kelasId ? { kelasId } : {}),
-      ...(programId ? { kelas: { programId } } : {}),
-    },
+        ...(kelasId ? { kelasId } : {}),
+        ...(programId ? { kelas: { programId } } : {}),
+      },
       orderBy: { nama: "asc" },
       include: {
-              kelas: {
-                include: {
-                  program: {
-                    include: {
-                      mapelList: { orderBy: [{ urutan: "asc" }, { namaIndo: "asc" }] },
-                    },
-                  },
-                },
+        kelas: {
+          include: {
+            program: {
+              include: {
+                mapelList: { orderBy: [{ urutan: "asc" }, { namaIndo: "asc" }] },
               },
             },
-            nilaiList: true,
-            nilaiHarianList: true,
           },
-        }),
+        },
+        nilaiList: true,
+        nilaiHarianList: true,
+      },
+    }),
   ]);
 
   const rows = santriList.map((s) => {

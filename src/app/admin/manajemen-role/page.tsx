@@ -111,6 +111,8 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   // Divisi Syahadah
   { id: "data_syahadah", label: "Data Syahadah (Lihat)", desc: "Akses melihat data syahadah & profil santri", category: "Divisi Syahadah", type: "lihat" },
   { id: "data_syahadah_edit", label: "Data Syahadah (Aksi)", desc: "Akses mengedit data syahadah & profil santri", category: "Divisi Syahadah", type: "aksi" },
+  { id: "syahadah_non_kelas", label: "Syahadah Non-Kelas (Lihat)", desc: "Akses melihat halaman data & filter Syahadah Non-Kelas", category: "Divisi Syahadah", type: "lihat" },
+  { id: "syahadah_non_kelas_edit", label: "Syahadah Non-Kelas (Aksi)", desc: "Akses cetak massal (bulk) & edit posisi layout per santri Syahadah Non-Kelas", category: "Divisi Syahadah", type: "aksi" },
   { id: "syahadah_online", label: "Syahadah Online", desc: "Akses melihat, menambah, mengubah, mengatur dan mencetak syahadah online", category: "Divisi Syahadah", type: "aksi" },
   { id: "martabah_ula", label: "Martabah Ula (Lihat)", desc: "Akses melihat data santri Martabah Ula", category: "Divisi Syahadah", type: "lihat" },
   { id: "martabah_ula_edit", label: "Martabah Ula (Aksi)", desc: "Akses memproses data Martabah Ula", category: "Divisi Syahadah", type: "aksi" },
@@ -154,6 +156,8 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   { id: "konten_instagram_edit", label: "Konten Instagram (Aksi)", desc: "Akses mengelola feed instagram", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "arsip_galeri", label: "Arsip Galeri", desc: "Akses mengelola arsip galeri (judul + link Google Drive)", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "notifikasi_kelola", label: "Notifikasi Pengumuman", desc: "Akses mengelola template pengirim, jadwal pengumuman, dan riwayat pengiriman notifikasi ke santri", category: "Manajemen Aplikasi", type: "aksi" },
+  { id: "denah_sakan", label: "Denah Lokasi Sakan (Lihat)", desc: "Akses melihat halaman Denah Lokasi Sakan & peta kawasan 3D", category: "Manajemen Aplikasi", type: "lihat" },
+  { id: "denah_sakan_edit", label: "Denah Lokasi Sakan (Aksi)", desc: "Akses menambah/mengubah titik sakan & mengedit kawasan 3D Denah Sakan", category: "Manajemen Aplikasi", type: "aksi" },
 
   // Divisi Kebahasaan
   { id: "mukholif_lughoh", label: "Mukholif Lughoh (Lihat)", desc: "Akses melihat daftar laporan pelanggaran bahasa", category: "Divisi Kebahasaan", type: "lihat" },

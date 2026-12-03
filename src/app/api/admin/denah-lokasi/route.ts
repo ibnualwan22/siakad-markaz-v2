@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { uploadDenahImage } from "@/lib/cloudinary-denah";
+import { checkPermission, hasAnyPermission } from "@/lib/permission";
 
 const prisma = new PrismaClient();
 
 export async function GET() {
+  if (!(await hasAnyPermission("denah_sakan", "denah_sakan_edit"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const data = await prisma.lokasiDenah.findMany({
       orderBy: { nama: "asc" },
@@ -47,6 +51,9 @@ function normalisasiLantai(v: unknown): number {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await checkPermission("denah_sakan_edit"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const body = await req.json();
     const { nama, deskripsi, latitude, longitude, isActive, base64Image } = body;

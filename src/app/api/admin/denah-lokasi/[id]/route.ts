@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { uploadDenahImage, deleteDenahImage } from "@/lib/cloudinary-denah";
+import { checkPermission } from "@/lib/permission";
 
 const prisma = new PrismaClient();
 
@@ -8,6 +9,9 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!(await checkPermission("denah_sakan_edit"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const resolvedParams = await params;
     const body = await req.json();
@@ -94,6 +98,9 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!(await checkPermission("denah_sakan_edit"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const resolvedParams = await params;
     

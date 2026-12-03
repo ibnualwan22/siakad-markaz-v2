@@ -156,7 +156,7 @@ const navigationGroups: NavGroup[] = [
     title: "Syahadah & Wisuda",
     items: [
       { href: "/admin/syahadah", label: "Data Syahadah", icon: GraduationCap, permissionId: "data_syahadah", keywords: "ijazah sertifikat cetak bulk" },
-      { href: "/admin/syahadah-non-kelas", label: "Syahadah Non-Kelas", icon: Award, permissionId: ["data_syahadah", "layout_syahadah", "nadi_hufadz", "lajnah_syahadah", "osim_syahadah", "tadrib_funun", "martabah_ula"], keywords: "non kelas nadi hufadz lajnah osim tadrib funun cac martabah cetak bulk" },
+      { href: "/admin/syahadah-non-kelas", label: "Syahadah Non-Kelas", icon: Award, permissionId: ["syahadah_non_kelas", "syahadah_non_kelas_edit"], keywords: "non kelas nadi hufadz lajnah osim tadrib funun cac martabah cetak bulk" },
       { href: "/admin/syahadah-offline", label: "Layout Syahadah", icon: Palette, permissionId: ["data_syahadah", "layout_syahadah"], keywords: "desain template f4 kertas blangko musyarokah" },
       { href: "/admin/akbarnas-mc", label: "Layout Syahadah MC", icon: GraduationCap, permissionId: "data_syahadah", keywords: "akbarnas" },
       { href: "/admin/syahadah-online", label: "Syahadah Online", icon: GraduationCap, permissionId: "syahadah_online", keywords: "kursus online" },
@@ -212,7 +212,7 @@ const navigationGroups: NavGroup[] = [
       { href: "/admin/manajemen-role", label: "Hak Akses (Role)", icon: ShieldCheck, permissionId: "manajemen_role", keywords: "permission izin" },
       { href: "/admin/checkout/config", label: "Konfigurasi Approver", icon: UserCog, permissionId: "checkout_config", keywords: "persetujuan checkout" },
       { href: "/admin/pengaturan/hari-libur", label: "Hari Libur", icon: Calendar, permissionId: "pengaturan_kegiatan", keywords: "tanggal merah libur" },
-      { href: "/admin/denah-lokasi", label: "Denah Lokasi Sakan", icon: MapPin, permissionId: "pengaturan_kegiatan", keywords: "peta 3d map" },
+      { href: "/admin/denah-lokasi", label: "Denah Lokasi Sakan", icon: MapPin, permissionId: ["denah_sakan", "denah_sakan_edit"], keywords: "peta 3d map sakan" },
       { href: "/admin/wifi", label: "Pusat Kontrol WiFi", icon: Wifi, permissionId: "manajemen_user", keywords: "voucher radius internet" },
     ],
   },

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession, isMaxAgeExceeded } from "./auth";
+import { checkPermission, hasAnyPermission } from "./permission";
 import prisma from "./prisma";
 import { EMPTY_SCENE, parseScene, type SceneDocument } from "./denah-scene";
 import areaData from "../../public/maps/markaz-area.json";
@@ -10,7 +11,10 @@ export const markazArea = areaData;
 export async function sceneAdmin(request: Request, mutation = false) {
   const session = await getSession();
   if (!session || isMaxAgeExceeded(session)) return { error: NextResponse.json({ error: "Sesi login berakhir. Silakan masuk kembali." }, { status: 401 }) };
-  if (session.role !== "ADMIN") return { error: NextResponse.json({ error: "Editor kawasan hanya tersedia untuk admin." }, { status: 403 }) };
+  const allowed = mutation
+    ? await checkPermission("denah_sakan_edit")
+    : await hasAnyPermission("denah_sakan", "denah_sakan_edit");
+  if (!allowed) return { error: NextResponse.json({ error: "Akses editor kawasan Denah Sakan tidak diizinkan." }, { status: 403 }) };
   if (mutation) {
     if (!isDenahRequestSameOrigin(request)) return { error: NextResponse.json({ error: "Asal permintaan tidak diizinkan. Pastikan editor dibuka dari alamat utama aplikasi." }, { status: 403 }) };
   }

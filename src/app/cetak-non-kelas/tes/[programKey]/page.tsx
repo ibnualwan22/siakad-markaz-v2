@@ -15,6 +15,8 @@ export default async function CetakTesNonKelasPage({
   const session = await getSession();
   if (!session) redirect("/login");
   const hasPerm = await hasAnyPermission(
+    "syahadah_non_kelas",
+    "syahadah_non_kelas_edit",
     "data_syahadah",
     "layout_syahadah",
     "nadi_hufadz",

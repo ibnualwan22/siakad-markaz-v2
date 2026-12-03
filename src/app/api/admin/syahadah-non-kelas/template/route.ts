@@ -16,6 +16,8 @@ async function isAuthorized() {
   const session = await getSession();
   if (!session) return false;
   return hasAnyPermission(
+    "syahadah_non_kelas",
+    "syahadah_non_kelas_edit",
     "data_syahadah",
     "layout_syahadah",
     "nadi_hufadz",

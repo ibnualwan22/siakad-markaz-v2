@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const session = await getSession();
   const hasPerm = await hasAnyPermission(
+    "syahadah_non_kelas",
+    "syahadah_non_kelas_edit",
     "data_syahadah",
     "layout_syahadah",
     "nadi_hufadz",

@@ -12,13 +12,8 @@ export const metadata: Metadata = {
 
 export default async function SyahadahNonKelasPage() {
   const allowed = await hasAnyPermission(
-    "data_syahadah",
-    "layout_syahadah",
-    "nadi_hufadz",
-    "lajnah_syahadah",
-    "osim_syahadah",
-    "tadrib_funun",
-    "martabah_ula",
+    "syahadah_non_kelas",
+    "syahadah_non_kelas_edit",
   );
   if (!allowed) {
     redirect("/admin/dashboard?error=unauthorized");

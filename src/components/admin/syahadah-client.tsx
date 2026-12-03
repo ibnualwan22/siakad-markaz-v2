@@ -76,7 +76,7 @@ export function SyahadahClient({
 }) {
   const [globalLembaga, setGlobalLembaga] = useState<"ALL" | LembagaId>("ALL");
 
-  // Hitung jumlah Bulk Global (2 Fase: Lulus vs Musyarokah) sesuai filter lembaga
+  // Hitung jumlah Bulk Global (Lulus + Musyarokah disatukan) sesuai filter lembaga
   const globalBulkStats = useMemo(() => {
     const scoped =
       globalLembaga === "ALL"
@@ -92,7 +92,12 @@ export function SyahadahClient({
     const musyarokah = scoped.filter(
       (s) => s.canPrintSyahadah && s.statusKelulusan === "MUSYAROKAH",
     ).length;
-    return { lulus, musyarokah, total: scoped.length };
+    return {
+      lulus,
+      musyarokah,
+      siapCetak: lulus + musyarokah,
+      total: scoped.length,
+    };
   }, [santriRows, globalLembaga]);
 
   // Build class chips ordered Arabiyah -> Turats -> Hufadz
@@ -209,21 +214,25 @@ export function SyahadahClient({
   const canBulkCurrentClass =
     filterKelasId !== "ALL" && filterKelasId !== "UNASSIGNED";
 
-  const globalLembagaQuery =
-    globalLembaga === "ALL" ? "" : `&lembaga=${globalLembaga}`;
+  const globalBulkHref =
+    globalLembaga === "ALL"
+      ? "/cetak-offline/bulk"
+      : `/cetak-offline/bulk?lembaga=${globalLembaga}`;
 
   return (
     <div className="space-y-5">
-      {/* Cetak Bulk Global (2 Fase) */}
+      {/* Cetak Bulk Global (Lulus + Musyarokah Disatukan) */}
       <section className="neu-card-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--color-primary)]">
-              Cetak Massal Global (F4 Portrait · 2 Fase)
+              Cetak Massal Global (F4 Portrait · Semua Desain Template)
             </p>
             <p className="text-xs text-[var(--color-text-muted)]">
-              Fase 1 mencetak semua santri <strong>Lulus</strong> (kertas pre-printed, tanpa background).
-              Fase 2 mencetak semua santri <strong>Musyarokah</strong> (kertas polos, dengan background).
+              Menggabungkan <strong>Lulus ({globalBulkStats.lulus})</strong> &amp;{" "}
+              <strong>Musyarokah ({globalBulkStats.musyarokah})</strong> dalam satu antrean per kelas
+              (Banin tertinggi → terendah → Musyarokah, lalu Banat tertinggi → terendah → Musyarokah),
+              lengkap dengan cetak per batch &amp; editor posisi per santri.
             </p>
           </div>
 
@@ -251,20 +260,12 @@ export function SyahadahClient({
             ))}
 
             <a
-              href={`/cetak-offline/bulk?mode=lulus${globalLembagaQuery}`}
+              href={globalBulkHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-sm"
+              className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-sm"
             >
-              🖨️ Fase 1: Global Lulus ({globalBulkStats.lulus})
-            </a>
-            <a
-              href={`/cetak-offline/bulk?mode=musyarokah${globalLembagaQuery}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-700 shadow-sm"
-            >
-              🖨️ Fase 2: Global Musyarokah ({globalBulkStats.musyarokah})
+              🖨️ Cetak Global ({globalBulkStats.siapCetak})
             </a>
           </div>
         </div>
@@ -377,24 +378,14 @@ export function SyahadahClient({
               Layout Syahadah
             </Link>
             {canBulkCurrentClass && (
-              <>
-                <a
-                  href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}&mode=lulus`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 shadow-sm"
-                >
-                  Cetak Lulus ({stats.lulus})
-                </a>
-                <a
-                  href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}&mode=musyarokah`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-full bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700 shadow-sm"
-                >
-                  Cetak Musyarokah ({stats.musyarokah})
-                </a>
-              </>
+              <a
+                href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 shadow-sm"
+              >
+                🖨️ Cetak Kelas ({stats.siapCetak})
+              </a>
             )}
           </div>
         </div>

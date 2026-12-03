@@ -43,6 +43,7 @@ type SyahadahDocumentProps = {
   editorMode?: boolean;
   selectedElement?: LayoutElementKey | null;
   onSelectElement?: (key: LayoutElementKey) => void;
+  hideBackgroundOnPrint?: boolean;
 };
 
 function elProps(
@@ -64,7 +65,7 @@ function elProps(
   };
 }
 
-export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedElement, onSelectElement }: SyahadahDocumentProps) {
+export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedElement, onSelectElement, hideBackgroundOnPrint = false }: SyahadahDocumentProps) {
   const lo = layout || getDefaultLayout();
   const [serialNumber, setSerialNumber] = useState<string>("Sedang mengambil serial...");
   const namaFontSize = lo.namaSantri.fontSize ?? 40;
@@ -107,6 +108,7 @@ export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedE
         <img
           src="/images/syahadah-cac.png"
           alt=""
+          className={hideBackgroundOnPrint ? "cac-bg-print-hidden" : undefined}
           style={{
             position: "absolute",
             inset: 0,
@@ -185,43 +187,11 @@ export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedE
                 printColorAdjust: "exact" as any,
               }}
             />
-            <span
-              style={{
-                fontSize: `${namaFontSize}pt`,
-                fontWeight: "900",
-                display: "block",
-                marginTop: "1mm",
-                background: "linear-gradient(to right, #b3823c, #d8c568)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                WebkitPrintColorAdjust: "exact",
-                printColorAdjust: "exact" as any,
-              }}
-            >
-              C.AC.
-            </span>
           </div>
 
 
 
           {/* Body Text dihapus */}
-        </div>
-
-        {/* Tanggal Cetak */}
-        <div
-          {...elProps("tanggalCetak", editorMode, selectedElement, onSelectElement, "Tanggal Cetak")}
-          style={{
-            position: "absolute",
-            bottom: `calc(13mm + ${-lo.tanggalCetak.offsetY}mm)`,
-            right: `calc(32mm + ${-lo.tanggalCetak.offsetX}mm)`,
-            zIndex: 4,
-            ...(editorMode ? { cursor: "pointer" } : {}),
-          }}
-        >
-          <p style={{ fontSize: "11pt", fontWeight: "600", color: "#1a0e00", margin: 0, whiteSpace: "nowrap", textAlign: "center" }}>
-            Issued in Pare<br />
-            {data.template.tgl_cetak_indo}
-          </p>
         </div>
 
         {/* QR Code */}
@@ -250,6 +220,7 @@ export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedE
         @media print {
           body { background-color: white !important; margin: 0 !important; padding: 0 !important; }
           @page { size: 330mm 215mm landscape; margin: 0; }
+          .cac-bg-print-hidden { display: none !important; }
         }
       `}</style>
     </div>

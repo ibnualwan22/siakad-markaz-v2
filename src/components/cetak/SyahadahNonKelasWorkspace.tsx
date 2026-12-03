@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import {
   NON_KELAS_H_MM,
   NON_KELAS_H_PX,
+  NON_KELAS_KEY_CAC,
   NON_KELAS_W_MM,
   NON_KELAS_W_PX,
   defaultNonKelasPositions,
@@ -76,6 +77,7 @@ export type SyahadahNonKelasWorkspaceProps = {
   showPngButton?: boolean;
   fileBaseName?: string;
   historyResetKey?: string | number;
+  defaultCetakDenganDesain?: boolean;
 };
 
 export default function SyahadahNonKelasWorkspace({
@@ -107,6 +109,7 @@ export default function SyahadahNonKelasWorkspace({
   showPngButton = false,
   fileBaseName,
   historyResetKey,
+  defaultCetakDenganDesain,
 }: SyahadahNonKelasWorkspaceProps) {
   const [localPositions, setLocalPositions] = useState<PositionsMap>(externalPositions);
   const [localOffsetX, setLocalOffsetX] = useState<number>(externalOffsetX);
@@ -131,9 +134,16 @@ export default function SyahadahNonKelasWorkspace({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [stepSize, setStepSize] = useState<number>(1);
   const [zoom, setZoom] = useState<"fit" | 50 | 75 | 100>("fit");
+  const isCac = programKey === NON_KELAS_KEY_CAC;
   const [showOffset, setShowOffset] = useState(true);
-  // Default true untuk non-kelas karena umumnya dicetak di kertas polos
-  const [cetakDenganDesain, setCetakDenganDesain] = useState(true);
+  // Untuk CAC tersedia opsi cetak dengan/tanpa desain (default false = kertas pre-printed).
+  // Non-kelas lainnya default true (kertas polos dengan desain).
+  const [cetakDenganDesain, setCetakDenganDesain] = useState(
+    defaultCetakDenganDesain ?? !isCac,
+  );
+  useEffect(() => {
+    setCetakDenganDesain(defaultCetakDenganDesain ?? programKey !== NON_KELAS_KEY_CAC);
+  }, [programKey, defaultCetakDenganDesain]);
   const [fitScale, setFitScale] = useState(1);
   const [internalSaving, setInternalSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -447,13 +457,23 @@ export default function SyahadahNonKelasWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-800 px-3 py-2 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-neutral-700">
+            <label
+              className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold cursor-pointer transition ${
+                cetakDenganDesain
+                  ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                  : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={cetakDenganDesain}
                 onChange={(e) => setCetakDenganDesain(e.target.checked)}
               />
-              <span>Sertakan desain saat cetak</span>
+              <span>
+                {cetakDenganDesain
+                  ? "Sertakan desain saat cetak (Aktif)"
+                  : "Sertakan desain saat cetak (Nonaktif · Pre-Printed)"}
+              </span>
             </label>
 
             {canEdit && (
@@ -504,8 +524,10 @@ export default function SyahadahNonKelasWorkspace({
         >
           <span>
             {cetakDenganDesain
-              ? `Mode Kertas Polos: background desain AKAN ikut tercetak. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
-              : `Mode Kertas Pre-Printed: background desain TIDAK ikut tercetak (hanya teks/QR/TTD).`}
+              ? `Mode Dengan Desain: background desain AKAN ikut tercetak. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
+              : isCac
+                ? `Mode Tanpa Desain (Pre-Printed): background TIDAK ikut tercetak — hanya Nama Lengkap, No. Seri, & QR. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
+                : `Mode Tanpa Desain (Pre-Printed): background desain TIDAK ikut tercetak (hanya teks/QR/TTD).`}
           </span>
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-300">Zoom:</span>

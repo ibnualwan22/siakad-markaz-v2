@@ -164,14 +164,22 @@ export default function SyahadahNonKelasPanel({
           </p>
         </div>
 
-        <a
-          href="/cetak-non-kelas/bulk?jenis=ALL"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
-        >
-          🖨️ Cetak Bulk Global Non-Kelas ({totalAllNonKelas})
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/admin/syahadah-non-kelas"
+            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50"
+          >
+            📋 Halaman Data &amp; Filter Non-Kelas →
+          </a>
+          <a
+            href="/cetak-non-kelas/bulk?jenis=ALL"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700"
+          >
+            🖨️ Cetak Bulk Global Non-Kelas ({totalAllNonKelas})
+          </a>
+        </div>
       </div>
 
       {/* Card 2: Pilih Jenis Syahadah Non-Kelas */}

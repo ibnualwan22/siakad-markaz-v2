@@ -42,6 +42,7 @@ import {
   offlineLembagaKey,
   offlineMusyarokahProgramKey,
   offlineProgramKey,
+  offlineRiwayatKey,
   parseTanggalIndo,
   resolveMudirForLembaga,
   slugifyProgram,
@@ -78,6 +79,14 @@ export type OfflinePrintData = {
     offsetX: number;
     offsetY: number;
   };
+  // Layout dasar dari template program/lembaga (sebelum override per-santri),
+  // dipakai saat admin mereset penyesuaian khusus santri kembali ke template.
+  baseTemplate?: {
+    fieldPositions: Record<string, any>;
+    offsetX: number;
+    offsetY: number;
+  };
+  hasCustomLayout?: boolean;
   // Jumlah slot mapel & nilai yang dirender (slot 1..slotCount) = jumlah
   // mapel tampil program itu (atau 4 kriteria untuk Munaqosah Hufadz).
   slotCount: number;
@@ -105,10 +114,11 @@ async function buildQrDataUrl(verifyUrl: string): Promise<string | null> {
  *    fallback ke background program jika sudah pernah diupload sebelumnya.
  *  - Posisi & offset: utamakan posisi khusus program, fallback ke layout global lembaga,
  *    lalu fallbackTemplate (Lulus), lalu posisi default. */
-function bentukTemplateOffline(
+function bentukTemplateOfflineFull(
   template: any,
   fallbackTemplate?: any,
   lembagaTemplate?: any,
+  riwayatOverride?: any,
 ) {
   const hasPos = (t: any) =>
     Boolean(t?.fieldPositions && Object.keys(t.fieldPositions).length > 0);
@@ -124,17 +134,49 @@ function bentukTemplateOffline(
     : hasPos(lembagaTemplate)
       ? lembagaTemplate
       : fallbackTemplate;
-  return {
-    backgroundUrl:
-      lembagaTemplate?.backgroundUrl ?? template?.backgroundUrl ?? null,
-    fieldPositions: {
-      ...defaultFieldPositionsOffline(),
-      ...posSource,
-    },
-    locked: (template as any)?.locked ?? false,
-    offsetX: Number(offsetSource?.offsetX) || 0,
-    offsetY: Number(offsetSource?.offsetY) || 0,
+  const baseFieldPositions = {
+    ...defaultFieldPositionsOffline(),
+    ...posSource,
   };
+  const baseOffsetX = Number(offsetSource?.offsetX) || 0;
+  const baseOffsetY = Number(offsetSource?.offsetY) || 0;
+  const hasCustomLayout = hasPos(riwayatOverride);
+  return {
+    template: {
+      backgroundUrl:
+        lembagaTemplate?.backgroundUrl ?? template?.backgroundUrl ?? null,
+      fieldPositions: hasCustomLayout
+        ? { ...baseFieldPositions, ...riwayatOverride.fieldPositions }
+        : baseFieldPositions,
+      locked: (template as any)?.locked ?? false,
+      offsetX: hasCustomLayout
+        ? Number(riwayatOverride?.offsetX) || 0
+        : baseOffsetX,
+      offsetY: hasCustomLayout
+        ? Number(riwayatOverride?.offsetY) || 0
+        : baseOffsetY,
+    },
+    baseTemplate: {
+      fieldPositions: baseFieldPositions,
+      offsetX: baseOffsetX,
+      offsetY: baseOffsetY,
+    },
+    hasCustomLayout,
+  };
+}
+
+function bentukTemplateOffline(
+  template: any,
+  fallbackTemplate?: any,
+  lembagaTemplate?: any,
+  riwayatOverride?: any,
+) {
+  return bentukTemplateOfflineFull(
+    template,
+    fallbackTemplate,
+    lembagaTemplate,
+    riwayatOverride,
+  ).template;
 }
 
 function formatTempatTanggalLahir(
@@ -317,13 +359,19 @@ export async function getOfflinePrintData(
     : baseProgramKey;
   const lembagaKey = offlineLembagaKey(lembaga, isMusyarokah);
 
-  const [template, fallbackTemplate, lembagaTemplate] = await Promise.all([
-    prisma.templateCetak.findUnique({ where: { programKey } }),
-    isMusyarokah
-      ? prisma.templateCetak.findUnique({ where: { programKey: baseProgramKey } })
-      : Promise.resolve(null),
-    prisma.templateCetak.findUnique({ where: { programKey: lembagaKey } }),
-  ]);
+  const [template, fallbackTemplate, lembagaTemplate, riwayatOverride] =
+    await Promise.all([
+      prisma.templateCetak.findUnique({ where: { programKey } }),
+      isMusyarokah
+        ? prisma.templateCetak.findUnique({
+            where: { programKey: baseProgramKey },
+          })
+        : Promise.resolve(null),
+      prisma.templateCetak.findUnique({ where: { programKey: lembagaKey } }),
+      prisma.templateCetak.findUnique({
+        where: { programKey: offlineRiwayatKey(riwayatId) },
+      }),
+    ]);
 
   const tpl = cert.template || {};
   const { periode, tahunHijriyah, tahunMiladiyah } = periodeDanTahun(tpl);
@@ -384,6 +432,13 @@ export async function getOfflinePrintData(
   const qrUrl = `${baseUrl}/ijazah/${riwayatId}`;
   const qrDataUrl = await buildQrDataUrl(qrUrl);
 
+  const resolvedTpl = bentukTemplateOfflineFull(
+    template,
+    fallbackTemplate,
+    lembagaTemplate,
+    riwayatOverride,
+  );
+
   return {
     riwayatId,
     nama: cert.masterSantri?.nama || "-",
@@ -400,7 +455,9 @@ export async function getOfflinePrintData(
     texts,
     qrDataUrl,
     qrUrl,
-    template: bentukTemplateOffline(template, fallbackTemplate, lembagaTemplate),
+    template: resolvedTpl.template,
+    baseTemplate: resolvedTpl.baseTemplate,
+    hasCustomLayout: resolvedTpl.hasCustomLayout,
     slotCount,
   };
 }
@@ -727,7 +784,7 @@ export async function getDummyPrintData(
 }
 
 export type BulkOfflinePrintResult = {
-  mode: "lulus" | "musyarokah";
+  mode: "all" | "lulus" | "musyarokah";
   scopeLabel: string;
   items: OfflinePrintData[];
   classSummary: Array<{
@@ -736,22 +793,28 @@ export type BulkOfflinePrintResult = {
     programNama: string;
     lembaga: LembagaId;
     count: number;
+    lulusCount: number;
+    musyarokahCount: number;
   }>;
 };
 
 /**
- * Susun data cetak bulk F4 Portrait (2 Fase: Lulus vs Musyarokah),
- * mendukung baik per-kelas (`kelasId`) maupun global seluruh kelas
- * (dengan filter lembaga opsional).
- * Di dalam setiap kelas, diurutkan: Banin (nilai tertinggi -> terendah)
- * lalu Banat (nilai tertinggi -> terendah).
+ * Susun data cetak bulk F4 Portrait (Lulus + Musyarokah disatukan, semua
+ * menyertakan desain template), mendukung baik per-kelas (`kelasId`) maupun
+ * global seluruh kelas (dengan filter lembaga opsional).
+ * Di dalam setiap kelas, diurutkan:
+ *   1. Banin Lulus (nilai tertinggi -> terendah)
+ *   2. Banin Musyarokah (nilai tertinggi -> terendah)
+ *   3. Banat Lulus (nilai tertinggi -> terendah)
+ *   4. Banat Musyarokah (nilai tertinggi -> terendah)
  */
 export async function getBulkOfflinePrintData(params: {
-  mode: "lulus" | "musyarokah";
+  mode?: "all" | "lulus" | "musyarokah";
   kelasId?: string | null;
   lembaga?: LembagaId | null;
 }): Promise<BulkOfflinePrintResult> {
-  const { mode, kelasId, lembaga } = params;
+  const mode = params.mode ?? "all";
+  const { kelasId, lembaga } = params;
 
   const [
     allRows,
@@ -786,6 +849,14 @@ export async function getBulkOfflinePrintData(params: {
     if (lembaga) {
       const rowLembaga = lembagaFromProgramKategori(row.programKategori);
       if (rowLembaga !== lembaga) return false;
+    }
+    if (mode === "all") {
+      return (
+        (row.canPrintSyahadah &&
+          (row.statusKelulusan === "LULUS" ||
+            row.statusKelulusan === "MUSYAROKAH")) ||
+        Boolean(row.canPrintMcSyahadah)
+      );
     }
     if (mode === "lulus") {
       // Akbarnas bulan 1 disatukan ke kelompok Lulus (sesuai kesepakatan)
@@ -836,10 +907,19 @@ export async function getBulkOfflinePrintData(params: {
       a.kelasNama.localeCompare(b.kelasNama, "id"),
   );
 
-  // Urutkan santri dalam setiap kelas: Banin tertinggi -> Banat tertinggi
+  // Urutkan santri dalam setiap kelas:
+  // Banin (Lulus tertinggi->terendah, lalu Musyarokah) -> Banat (Lulus tertinggi->terendah, lalu Musyarokah)
   const orderedRows: any[] = [];
   for (const g of orderedGroups) {
-    g.rows = sortSyahadahSantri(g.rows);
+    g.rows = sortSyahadahSantri(
+      g.rows.map((r) => ({
+        ...r,
+        statusKelulusan:
+          r.canPrintMcSyahadah && r.statusKelulusan !== "MUSYAROKAH"
+            ? "LULUS"
+            : r.statusKelulusan,
+      })),
+    );
     orderedRows.push(...g.rows);
   }
 
@@ -940,7 +1020,6 @@ export async function getBulkOfflinePrintData(params: {
     tplRow || {},
   );
   const { tglCetakHijriyah, tglCetakMiladiyah } = tahunCetakHariIni();
-  const isMusyarokahMode = mode === "musyarokah";
 
   const items: OfflinePrintData[] = [];
 
@@ -956,6 +1035,12 @@ export async function getBulkOfflinePrintData(params: {
     const isHufadz = rowLembaga === "HUFADZ";
     const isTurats = rowLembaga === "TURATS";
     const isAkbarnas = programNamaIndo.toLowerCase().includes("akbarnas");
+    let rowIsMusyarokah =
+      mode === "musyarokah"
+        ? true
+        : mode === "lulus"
+          ? false
+          : row.statusKelulusan === "MUSYAROKAH";
 
     const mapelSlot: Record<string, string> = {};
     const nilaiSlot: Record<string, string> = {};
@@ -972,6 +1057,9 @@ export async function getBulkOfflinePrintData(params: {
       slotCount = MUNAQOSAH_NILAI_FIELDS.length;
       if (munaqosah) {
         const nilaiAkhir = hitungNilaiAkhirHufadz(munaqosah);
+        if (mode === "all") {
+          rowIsMusyarokah = isMusyarokahHufadz(nilaiAkhir);
+        }
         muaddal = formatAngkaArab(nilaiAkhir);
         taqdir = predikatArabHufadz(nilaiAkhir) || "";
         juzText = toArabDigits(munaqosah.juzTeks || "");
@@ -1092,7 +1180,7 @@ export async function getBulkOfflinePrintData(params: {
         ? getPredikatTurats(Math.round(average))
         : getPredikat(Math.round(average));
       const isMartabah =
-        !isMusyarokahMode &&
+        !rowIsMusyarokah &&
         row.programId &&
         martabahWinnerByProgram.get(row.programId) === riwayat.id;
       taqdir = isMartabah
@@ -1101,16 +1189,23 @@ export async function getBulkOfflinePrintData(params: {
     }
 
     const baseProgramKey = offlineProgramKey(programNamaIndo);
-    const programKey = isMusyarokahMode
+    const programKey = rowIsMusyarokah
       ? offlineMusyarokahProgramKey(programNamaIndo)
       : baseProgramKey;
-    const lembagaKey = offlineLembagaKey(rowLembaga, isMusyarokahMode);
+    const lembagaKey = offlineLembagaKey(rowLembaga, rowIsMusyarokah);
 
     const tplMain = templateByKey.get(programKey) ?? null;
-    const tplFallback = isMusyarokahMode
+    const tplFallback = rowIsMusyarokah
       ? templateByKey.get(baseProgramKey) ?? null
       : null;
     const tplLembaga = templateByKey.get(lembagaKey) ?? null;
+    const tplRiwayat = templateByKey.get(offlineRiwayatKey(riwayat.id)) ?? null;
+    const resolvedTpl = bentukTemplateOfflineFull(
+      tplMain,
+      tplFallback,
+      tplLembaga,
+      tplRiwayat,
+    );
 
     const { namaArab: namaMudirArab, signatureUrl } = resolveMudirForLembaga(
       tplRow as any,
@@ -1148,7 +1243,7 @@ export async function getBulkOfflinePrintData(params: {
       ...nilaiSlot,
     };
 
-    if (isMusyarokahMode) {
+    if (rowIsMusyarokah) {
       clearMusyarokahScoreFields(texts);
     }
 
@@ -1164,14 +1259,16 @@ export async function getBulkOfflinePrintData(params: {
       gender: row.gender || "-",
       nilaiAkumulatif: Number(row.nilaiAkumulatif) || 0,
       lembaga: rowLembaga,
-      isMusyarokah: isMusyarokahMode,
+      isMusyarokah: rowIsMusyarokah,
       isHufadz,
       signatureUrl,
       texts,
       // Di bulk print gunakan SVG ringan via qrUrl agar 200+ lembar cepat dimuat
       qrDataUrl: null,
       qrUrl,
-      template: bentukTemplateOffline(tplMain, tplFallback, tplLembaga),
+      template: resolvedTpl.template,
+      baseTemplate: resolvedTpl.baseTemplate,
+      hasCustomLayout: resolvedTpl.hasCustomLayout,
       slotCount,
     });
   }
@@ -1194,12 +1291,19 @@ export async function getBulkOfflinePrintData(params: {
     mode,
     scopeLabel,
     items,
-    classSummary: orderedGroups.map((g) => ({
-      kelasKey: g.kelasKey,
-      kelasNama: g.kelasNama,
-      programNama: g.programNama,
-      lembaga: g.lembaga,
-      count: g.rows.length,
-    })),
+    classSummary: orderedGroups.map((g) => {
+      const musyarokahCount = g.rows.filter(
+        (r) => r.statusKelulusan === "MUSYAROKAH",
+      ).length;
+      return {
+        kelasKey: g.kelasKey,
+        kelasNama: g.kelasNama,
+        programNama: g.programNama,
+        lembaga: g.lembaga,
+        count: g.rows.length,
+        lulusCount: g.rows.length - musyarokahCount,
+        musyarokahCount,
+      };
+    }),
   };
 }

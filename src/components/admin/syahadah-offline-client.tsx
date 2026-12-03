@@ -326,9 +326,9 @@ export default function SyahadahOfflineClient({
               {OFFLINE_STAGE_H_MM} mm)
             </h3>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              {isMusyarokah
-                ? `Dipakai bersama oleh seluruh ${lembagaPrograms.length} program di ${lembagaLabel(lembaga)} dan OTOMATIS ikut tercetak di kertas polos.`
-                : `Dipakai bersama oleh seluruh ${lembagaPrograms.length} program di ${lembagaLabel(lembaga)} (acuan editor & unduhan santri; default tidak tercetak di kertas pre-printed).`}
+              Dipakai bersama oleh seluruh {lembagaPrograms.length} program di{" "}
+              {lembagaLabel(lembaga)} dan <strong>OTOMATIS ikut tercetak</strong>{" "}
+              pada semua lembar syahadah ({isMusyarokah ? "Musyarokah" : "Lulus"}).
             </p>
           </div>
 

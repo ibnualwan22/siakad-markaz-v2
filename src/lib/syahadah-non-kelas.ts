@@ -57,6 +57,12 @@ export type NonKelasTypeId =
 export const NON_KELAS_KEY_CAC = "non-kelas-cac";
 export const NON_KELAS_KEY_MARTABAH_ARABIYAH = "non-kelas-martabah-arabiyah";
 export const NON_KELAS_KEY_MARTABAH_TURATS = "non-kelas-martabah-turats";
+export const NON_KELAS_ITEM_OVERRIDE_PREFIX = "non-kelas-item-";
+
+/** Key override layout khusus 1 penerima non-kelas (tidak mengubah template kategori). */
+export function nonKelasItemOverrideKey(itemId: string): string {
+  return NON_KELAS_ITEM_OVERRIDE_PREFIX + itemId;
+}
 
 export function isValidNonKelasProgramKey(programKey: string): boolean {
   if (!programKey) return false;
@@ -120,8 +126,7 @@ export function getNonKelasFieldSchema(programKey: string): NonKelasFieldMeta[] 
     case "cac":
       return [
         { key: "serialNumber", label: "No. Seri CAC", kind: "text", direction: "ltr", bold: true, defaultFontFamily: "Inter" },
-        { key: "nama", label: "Nama Santri + C.AC.", kind: "text", direction: "ltr", bold: true, multiline: true, goldGradient: true, defaultFontFamily: "Inter" },
-        { key: "tglCetak", label: "Tanggal Cetak", kind: "text", direction: "ltr", bold: true, multiline: true, defaultFontFamily: "Inter" },
+        { key: "nama", label: "Nama Lengkap", kind: "text", direction: "ltr", bold: true, multiline: true, goldGradient: true, defaultFontFamily: "Inter" },
         { key: "qr", label: "QR Verifikasi CAC", kind: "qr" },
       ];
     case "martabah-arabiyah":
@@ -180,7 +185,6 @@ export function defaultNonKelasPositions(
       return {
         serialNumber: { x: 50, y: 31, fontSize: 14, align: "center", maxWidth: 60, color: "#333333", fontFamily: "Inter" },
         nama: { x: 50, y: 46, fontSize: 34, align: "center", maxWidth: 78, color: "#b3823c", fontFamily: "Inter" },
-        tglCetak: { x: 84, y: 88, fontSize: 11, align: "center", maxWidth: 26, color: "#1a0e00", fontFamily: "Inter" },
         qr: { x: 14, y: 74, fontSize: 12, maxWidth: 10.5 },
       };
     case "martabah-arabiyah":

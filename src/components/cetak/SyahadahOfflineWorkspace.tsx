@@ -130,9 +130,9 @@ export default function SyahadahOfflineWorkspace({
   const [stepSize, setStepSize] = useState<number>(1);
   const [zoom, setZoom] = useState<"fit" | 50 | 75 | 100>("fit");
   const [showOffset, setShowOffset] = useState(true);
-  const [cetakDenganDesain, setCetakDenganDesain] = useState(
-    defaultCetakDenganDesain ?? isMusyarokah,
-  );
+  // Semua syahadah offline (Arabiyah/Reguler, Turats, Hufadz — Lulus maupun Musyarokah)
+  // wajib menyertakan desain background dari template saat dicetak.
+  const cetakDenganDesain = defaultCetakDenganDesain ?? true;
   const [fitScale, setFitScale] = useState(1);
   const [internalSaving, setInternalSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -435,15 +435,9 @@ export default function SyahadahOfflineWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Toggle sertakan desain saat print (tes kertas polos) */}
-            <label className="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-800 px-3 py-2 text-xs font-semibold text-slate-300 cursor-pointer hover:bg-neutral-700">
-              <input
-                type="checkbox"
-                checked={cetakDenganDesain}
-                onChange={(e) => setCetakDenganDesain(e.target.checked)}
-              />
-              <span>Sertakan desain saat cetak</span>
-            </label>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+              <span>✓ Desain Template Ikut Tercetak</span>
+            </span>
 
             {canEdit && (
               <button
@@ -482,8 +476,8 @@ export default function SyahadahOfflineWorkspace({
         >
           <span>
             {cetakDenganDesain
-              ? "Mode Tes Kertas Polos: desain background AKAN ikut tercetak."
-              : "Mode Kertas Pre-Printed: desain background TIDAK ikut tercetak (hanya teks & QR). Pastikan skala print 100% / Actual Size, ukuran kertas F4 (215×330mm)."}
+              ? `Desain background template OTOMATIS ikut tercetak. Pastikan skala print 100% / Actual Size, ukuran kertas F4 (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm).`
+              : `Mode Kertas Pre-Printed: desain background TIDAK ikut tercetak (hanya teks & QR). Pastikan skala print 100% / Actual Size, ukuran kertas F4 (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm).`}
           </span>
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-300">Zoom:</span>

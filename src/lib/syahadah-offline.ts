@@ -24,6 +24,7 @@ export const OFFLINE_QR_MM = 24;
 
 export const OFFLINE_PROGRAM_KEY_PREFIX = "syahadah-offline-";
 export const OFFLINE_LEMBAGA_KEY_PREFIX = "syahadah-offline-lembaga-";
+export const OFFLINE_RIWAYAT_KEY_PREFIX = "syahadah-offline-riwayat-";
 export const OFFLINE_MUSYAROKAH_SUFFIX = "-musyarokah";
 
 // Font default semua field teks offline: "Amiri" (naskh, sudah dimuat
@@ -73,6 +74,15 @@ export function offlineLembagaKey(
 
 export function isLembagaGlobalKey(programKey: string): boolean {
   return programKey.startsWith(OFFLINE_LEMBAGA_KEY_PREFIX);
+}
+
+/** Key override layout khusus 1 santri (per riwayatId) — tidak mengubah template program. */
+export function offlineRiwayatKey(riwayatId: string): string {
+  return OFFLINE_RIWAYAT_KEY_PREFIX + riwayatId;
+}
+
+export function isRiwayatOverrideKey(programKey: string): boolean {
+  return programKey.startsWith(OFFLINE_RIWAYAT_KEY_PREFIX);
 }
 
 export function lembagaFromGlobalKey(programKey: string): LembagaId | null {

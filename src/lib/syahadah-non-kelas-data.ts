@@ -27,6 +27,7 @@ import {
   NON_KELAS_KEY_MARTABAH_ARABIYAH,
   NON_KELAS_KEY_MARTABAH_TURATS,
   defaultFallbackBackgroundForNonKelas,
+  nonKelasItemOverrideKey,
   normalizeNonKelasPositions,
   type NonKelasFieldCfg,
 } from "@/lib/syahadah-non-kelas";
@@ -43,9 +44,11 @@ export type NonKelasCatalogItem = {
 export type NonKelasPrintItem = {
   id: string;
   programKey: string;
+  group?: string;
   jenisLabel: string;
   nama: string;
   subtitle?: string;
+  singlePrintHref?: string;
   texts: Record<string, string>;
   qrUrl?: string | null;
   signatureUrl?: string | null;
@@ -57,6 +60,30 @@ export type NonKelasPrintItem = {
     offsetX: number;
     offsetY: number;
   };
+  baseTemplate?: {
+    fieldPositions: Record<string, NonKelasFieldCfg>;
+    offsetX: number;
+    offsetY: number;
+  };
+  hasCustomLayout?: boolean;
+};
+
+export type NonKelasDashboardRow = {
+  id: string;
+  programKey: string;
+  group: string;
+  jenisLabel: string;
+  bulkFilter: string;
+  nama: string;
+  detail: string;
+  singlePrintHref: string;
+  hasCustomLayout: boolean;
+};
+
+export type NonKelasDashboardData = {
+  activeDufah: string | null;
+  catalog: NonKelasCatalogItem[];
+  rows: NonKelasDashboardRow[];
 };
 
 export type BulkNonKelasPrintResult = {
@@ -70,18 +97,52 @@ export type BulkNonKelasPrintResult = {
   }>;
 };
 
-function buildTemplatePayload(programKey: string, tpl: any) {
+function buildTemplatePayloadWithOverride(
+  programKey: string,
+  tpl: any,
+  itemOverride?: any,
+) {
+  const baseFieldPositions = normalizeNonKelasPositions(
+    programKey,
+    (tpl?.fieldPositions as any) || null,
+  );
+  const baseOffsetX = Number(tpl?.offsetX) || 0;
+  const baseOffsetY = Number(tpl?.offsetY) || 0;
+  const hasOverride = Boolean(
+    itemOverride?.fieldPositions &&
+      typeof itemOverride.fieldPositions === "object" &&
+      Object.keys(itemOverride.fieldPositions).length > 0,
+  );
+  const mergedPositions = hasOverride
+    ? {
+        ...baseFieldPositions,
+        ...normalizeNonKelasPositions(
+          programKey,
+          itemOverride.fieldPositions as any,
+        ),
+      }
+    : baseFieldPositions;
+
   return {
-    backgroundUrl:
-      tpl?.backgroundUrl ?? defaultFallbackBackgroundForNonKelas(programKey),
-    fieldPositions: normalizeNonKelasPositions(
-      programKey,
-      (tpl?.fieldPositions as any) || null,
-    ),
-    locked: Boolean(tpl?.locked),
-    offsetX: Number(tpl?.offsetX) || 0,
-    offsetY: Number(tpl?.offsetY) || 0,
+    template: {
+      backgroundUrl:
+        tpl?.backgroundUrl ?? defaultFallbackBackgroundForNonKelas(programKey),
+      fieldPositions: mergedPositions,
+      locked: Boolean(tpl?.locked),
+      offsetX: hasOverride ? Number(itemOverride?.offsetX) || 0 : baseOffsetX,
+      offsetY: hasOverride ? Number(itemOverride?.offsetY) || 0 : baseOffsetY,
+    },
+    baseTemplate: {
+      fieldPositions: baseFieldPositions,
+      offsetX: baseOffsetX,
+      offsetY: baseOffsetY,
+    },
+    hasCustomLayout: hasOverride,
   };
+}
+
+function buildTemplatePayload(programKey: string, tpl: any) {
+  return buildTemplatePayloadWithOverride(programKey, tpl).template;
 }
 
 /** Hitung pemenang Martabah Ula (1 santri terbaik per program di cohort aktif). */
@@ -347,8 +408,7 @@ export async function getNonKelasDummyData(
       nama: "Ahmad Ibnu Alwan",
       texts: {
         serialNumber: `No.:C.AC/MA/${new Date().getFullYear()}/0001`,
-        nama: "AHMAD IBNU ALWAN\nC.AC.",
-        tglCetak: `Issued in Pare\n${syahadahTpl.tgl_cetak_indo}`,
+        nama: "AHMAD IBNU ALWAN",
       },
       qrUrl: `${baseUrl}/cac/preview`,
       template,
@@ -430,18 +490,31 @@ export async function getNonKelasSinglePrintData(
             include: { santri: { select: { nama: true } } },
           });
     if (!anggota) return null;
+    const itemId = `${programKey}-${anggota.id}`;
+    const itemOverride = await prisma.templateCetak.findUnique({
+      where: { programKey: nonKelasItemOverrideKey(itemId) },
+    });
+    const resolvedTpl = buildTemplatePayloadWithOverride(
+      programKey,
+      tpl,
+      itemOverride,
+    );
     const { periode, tglCetak } = await getTanggalSyahadahOrganisasi();
     return {
-      id: anggota.id,
+      id: itemId,
       programKey,
+      group: "Organisasi",
       jenisLabel: programKey === "lajnah" ? "Lajnah" : "OSIM",
       nama: anggota.santri.nama || "-",
+      singlePrintHref: `/cetak-template/${programKey}/${anggota.id}`,
       texts: {
         nama: anggota.santri.nama || "-",
         periode,
         tglCetak,
       },
-      template: buildTemplatePayload(programKey, tpl),
+      template: resolvedTpl.template,
+      baseTemplate: resolvedTpl.baseTemplate,
+      hasCustomLayout: resolvedTpl.hasCustomLayout,
     };
   }
 
@@ -455,22 +528,35 @@ export async function getNonKelasSinglePrintData(
       },
     });
     if (!peserta || !peserta.tasmi) return null;
+    const itemId = `nadi-${peserta.id}`;
+    const itemOverride = await prisma.templateCetak.findUnique({
+      where: { programKey: nonKelasItemOverrideKey(itemId) },
+    });
+    const resolvedTpl = buildTemplatePayloadWithOverride(
+      programKey,
+      tpl,
+      itemOverride,
+    );
     const tglDari = peserta.setoran.length
       ? peserta.setoran[0].tanggal.toISOString().slice(0, 10)
       : new Date().toISOString().slice(0, 10);
     const tglSampai = peserta.tasmi.tanggal.toISOString().slice(0, 10);
     return {
-      id: peserta.id,
+      id: itemId,
       programKey,
+      group: "Program Khusus",
       jenisLabel: "Nadi Hufadz",
       nama: peserta.santri.nama || "-",
+      singlePrintHref: `/cetak-template/nadi-hufadz/${peserta.id}`,
       texts: {
         nama: peserta.santri.nama || "-",
         juz: formatJuzTeks(peserta.tasmi.juzTeks),
         predikat: peserta.tasmi.predikat,
         periode: formatPeriodeArab(tglDari, tglSampai),
       },
-      template: buildTemplatePayload(programKey, tpl),
+      template: resolvedTpl.template,
+      baseTemplate: resolvedTpl.baseTemplate,
+      hasCustomLayout: resolvedTpl.hasCustomLayout,
     };
   }
 
@@ -489,6 +575,15 @@ export async function getNonKelasSinglePrintData(
       return null;
     }
     if (!peserta.syahadahDiterbitkanAt) return null;
+    const itemId = `tadrib-${peserta.id}`;
+    const itemOverride = await prisma.templateCetak.findUnique({
+      where: { programKey: nonKelasItemOverrideKey(itemId) },
+    });
+    const resolvedTpl = buildTemplatePayloadWithOverride(
+      programKey,
+      tpl,
+      itemOverride,
+    );
     const tglDari = peserta.hadir.length
       ? peserta.hadir[0].tanggal.toISOString().slice(0, 10)
       : new Date().toISOString().slice(0, 10);
@@ -496,15 +591,19 @@ export async function getNonKelasSinglePrintData(
       ? peserta.hadir[peserta.hadir.length - 1].tanggal.toISOString().slice(0, 10)
       : new Date().toISOString().slice(0, 10);
     return {
-      id: peserta.id,
+      id: itemId,
       programKey,
+      group: "Tadrib Funun",
       jenisLabel: `Tadrib Funun — ${peserta.jenis.nama}`,
       nama: peserta.santri.nama || "-",
+      singlePrintHref: `/cetak-template/${programKey}/${peserta.id}`,
       texts: {
         nama: peserta.santri.nama || "-",
         periode: formatPeriodeArab(tglDari, tglSampai),
       },
-      template: buildTemplatePayload(programKey, tpl),
+      template: resolvedTpl.template,
+      baseTemplate: resolvedTpl.baseTemplate,
+      hasCustomLayout: resolvedTpl.hasCustomLayout,
     };
   }
 
@@ -517,38 +616,60 @@ export async function getNonKelasSinglePrintData(
     if (!cert || !cert.riwayatSantri || !cert.program) return null;
 
     if (programKey === NON_KELAS_KEY_CAC) {
-      const serialNumber = await ensureCacSerial(
-        cert.riwayatSantri.id,
-        syahadahTpl.tgl_cetak_indo,
+      const itemId = `cac-${cert.riwayatSantri.id}`;
+      const [serialNumber, itemOverride] = await Promise.all([
+        ensureCacSerial(cert.riwayatSantri.id, syahadahTpl.tgl_cetak_indo),
+        prisma.templateCetak.findUnique({
+          where: { programKey: nonKelasItemOverrideKey(itemId) },
+        }),
+      ]);
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        programKey,
+        tpl,
+        itemOverride,
       );
       return {
-        id: cert.riwayatSantri.id,
+        id: itemId,
         programKey,
+        group: "Penghargaan",
         jenisLabel: "Sertifikat CAC",
         nama: cert.masterSantri?.nama || "-",
         subtitle: cert.program.nama_indo,
+        singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
         texts: {
           serialNumber,
-          nama: `${(cert.masterSantri?.nama || "-").toUpperCase()}\nC.AC.`,
-          tglCetak: `Issued in Pare\n${syahadahTpl.tgl_cetak_indo}`,
+          nama: (cert.masterSantri?.nama || "-").toUpperCase(),
         },
         qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
-        template: buildTemplatePayload(programKey, tpl),
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       };
     }
 
     if (programKey === NON_KELAS_KEY_MARTABAH_TURATS) {
+      const itemId = `martabah-turats-${cert.riwayatSantri.id}`;
+      const itemOverride = await prisma.templateCetak.findUnique({
+        where: { programKey: nonKelasItemOverrideKey(itemId) },
+      });
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        programKey,
+        tpl,
+        itemOverride,
+      );
       const mudirTurats = resolveMudirForLembaga(syahadahTpl as any, "TURATS");
       const namaMudirTuratsIndo =
         (syahadahTpl as any).nama_mudir_turats || "Ustadz Abdul Wahhab, M.Pd.";
       const jabatanMudirTurats =
         (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";
       return {
-        id: cert.riwayatSantri.id,
+        id: itemId,
         programKey,
+        group: "Penghargaan",
         jenisLabel: "Martabah Ula — Markaz Turats",
         nama: cert.masterSantri?.nama || "-",
         subtitle: cert.program.nama_indo,
+        singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
         texts: {
           pembuka:
             "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
@@ -562,18 +683,31 @@ export async function getNonKelasSinglePrintData(
         },
         signatureUrl: mudirTurats.signatureUrl,
         stampUrl: "/images/stempel-turats.png",
-        template: buildTemplatePayload(programKey, tpl),
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       };
     }
 
     // Martabah Arabiyah
+    const itemId = `martabah-arab-${cert.riwayatSantri.id}`;
+    const itemOverride = await prisma.templateCetak.findUnique({
+      where: { programKey: nonKelasItemOverrideKey(itemId) },
+    });
+    const resolvedTpl = buildTemplatePayloadWithOverride(
+      programKey,
+      tpl,
+      itemOverride,
+    );
     const mudirArab = resolveMudirForLembaga(syahadahTpl as any, "ARABIYAH");
     return {
-      id: cert.riwayatSantri.id,
+      id: itemId,
       programKey,
+      group: "Penghargaan",
       jenisLabel: "Martabah Ula — Markaz Arabiyah",
       nama: cert.masterSantri?.nama || "-",
       subtitle: cert.program.nama_indo,
+      singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
       texts: {
         pembuka: "يقدم مركز العربية الجائزة إلى الطالب/ة المتفوق/ة:",
         nama: cert.masterSantri?.nama || "-",
@@ -584,7 +718,9 @@ export async function getNonKelasSinglePrintData(
       },
       signatureUrl: mudirArab.signatureUrl,
       stampUrl: "/images/stamp.png",
-      template: buildTemplatePayload(programKey, tpl),
+      template: resolvedTpl.template,
+      baseTemplate: resolvedTpl.baseTemplate,
+      hasCustomLayout: resolvedTpl.hasCustomLayout,
     };
   }
 
@@ -616,19 +752,27 @@ export async function getNonKelasBulkPrintData(
   const tplMap = new Map(templatesList.map((t) => [t.programKey, t]));
   const items: NonKelasPrintItem[] = [];
 
-  const includeNadi = isAll || filter === "nadi-hufadz";
-  const includeLajnah = isAll || filter === "lajnah";
-  const includeOsim = isAll || filter === "osim";
+  const includeNadi =
+    isAll || filter === "nadi-hufadz" || filter === "program-khusus";
+  const includeLajnah =
+    isAll || filter === "lajnah" || filter === "organisasi";
+  const includeOsim = isAll || filter === "osim" || filter === "organisasi";
   const includeTadrib =
     isAll || filter === "tadrib-funun" || filter.startsWith("tadrib-funun-");
-  const includeCac = isAll || filter === "cac" || filter === NON_KELAS_KEY_CAC;
+  const includeCac =
+    isAll ||
+    filter === "penghargaan" ||
+    filter === "cac" ||
+    filter === NON_KELAS_KEY_CAC;
   const includeMartabahArab =
     isAll ||
+    filter === "penghargaan" ||
     filter === "martabah-ula" ||
     filter === "martabah-arabiyah" ||
     filter === NON_KELAS_KEY_MARTABAH_ARABIYAH;
   const includeMartabahTurats =
     isAll ||
+    filter === "penghargaan" ||
     filter === "martabah-ula" ||
     filter === "martabah-turats" ||
     filter === NON_KELAS_KEY_MARTABAH_TURATS;
@@ -647,25 +791,36 @@ export async function getNonKelasBulkPrintData(
       },
       orderBy: { santri: { nama: "asc" } },
     });
-    const template = buildTemplatePayload("nadi-hufadz", tplMap.get("nadi-hufadz"));
+    const baseTplRow = tplMap.get("nadi-hufadz");
     for (const p of list) {
       if (!p.tasmi) continue;
+      const itemId = `nadi-${p.id}`;
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        "nadi-hufadz",
+        baseTplRow,
+        tplMap.get(nonKelasItemOverrideKey(itemId)),
+      );
       const tglDari = p.setoran.length
         ? p.setoran[0].tanggal.toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10);
       const tglSampai = p.tasmi.tanggal.toISOString().slice(0, 10);
       items.push({
-        id: `nadi-${p.id}`,
+        id: itemId,
         programKey: "nadi-hufadz",
+        group: "Program Khusus",
         jenisLabel: "Nadi Hufadz",
         nama: p.santri.nama || "-",
+        subtitle: `Juz ${p.tasmi.juzTeks} · ${p.tasmi.predikat}`,
+        singlePrintHref: `/cetak-template/nadi-hufadz/${p.id}`,
         texts: {
           nama: p.santri.nama || "-",
           juz: formatJuzTeks(p.tasmi.juzTeks),
           predikat: p.tasmi.predikat,
           periode: formatPeriodeArab(tglDari, tglSampai),
         },
-        template,
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       });
     }
   }
@@ -677,19 +832,30 @@ export async function getNonKelasBulkPrintData(
       include: { santri: { select: { nama: true } } },
       orderBy: { santri: { nama: "asc" } },
     });
-    const template = buildTemplatePayload("lajnah", tplMap.get("lajnah"));
+    const baseTplRow = tplMap.get("lajnah");
     for (const a of list) {
+      const itemId = `lajnah-${a.id}`;
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        "lajnah",
+        baseTplRow,
+        tplMap.get(nonKelasItemOverrideKey(itemId)),
+      );
       items.push({
-        id: `lajnah-${a.id}`,
+        id: itemId,
         programKey: "lajnah",
+        group: "Organisasi",
         jenisLabel: "Lajnah",
         nama: a.santri.nama || "-",
+        subtitle: orgDates.periode,
+        singlePrintHref: `/cetak-template/lajnah/${a.id}`,
         texts: {
           nama: a.santri.nama || "-",
           periode: orgDates.periode,
           tglCetak: orgDates.tglCetak,
         },
-        template,
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       });
     }
   }
@@ -701,19 +867,30 @@ export async function getNonKelasBulkPrintData(
       include: { santri: { select: { nama: true } } },
       orderBy: { santri: { nama: "asc" } },
     });
-    const template = buildTemplatePayload("osim", tplMap.get("osim"));
+    const baseTplRow = tplMap.get("osim");
     for (const a of list) {
+      const itemId = `osim-${a.id}`;
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        "osim",
+        baseTplRow,
+        tplMap.get(nonKelasItemOverrideKey(itemId)),
+      );
       items.push({
-        id: `osim-${a.id}`,
+        id: itemId,
         programKey: "osim",
+        group: "Organisasi",
         jenisLabel: "OSIM",
         nama: a.santri.nama || "-",
+        subtitle: orgDates.periode,
+        singlePrintHref: `/cetak-template/osim/${a.id}`,
         texts: {
           nama: a.santri.nama || "-",
           periode: orgDates.periode,
           tglCetak: orgDates.tglCetak,
         },
-        template,
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       });
     }
   }
@@ -740,6 +917,12 @@ export async function getNonKelasBulkPrintData(
       const min = resolveTadribFununMinHadir(p.jenis.minHadir);
       if (p.hadir.length < min) continue;
       const pKey = tadribProgramKey(p.jenis.id);
+      const itemId = `tadrib-${p.id}`;
+      const resolvedTpl = buildTemplatePayloadWithOverride(
+        pKey,
+        tplMap.get(pKey),
+        tplMap.get(nonKelasItemOverrideKey(itemId)),
+      );
       const tglDari = p.hadir.length
         ? p.hadir[0].tanggal.toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10);
@@ -747,15 +930,20 @@ export async function getNonKelasBulkPrintData(
         ? p.hadir[p.hadir.length - 1].tanggal.toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10);
       items.push({
-        id: `tadrib-${p.id}`,
+        id: itemId,
         programKey: pKey,
+        group: "Tadrib Funun",
         jenisLabel: `Tadrib Funun — ${p.jenis.nama}`,
         nama: p.santri.nama || "-",
+        subtitle: p.jenis.nama,
+        singlePrintHref: `/cetak-template/${pKey}/${p.id}`,
         texts: {
           nama: p.santri.nama || "-",
           periode: formatPeriodeArab(tglDari, tglSampai),
         },
-        template: buildTemplatePayload(pKey, tplMap.get(pKey)),
+        template: resolvedTpl.template,
+        baseTemplate: resolvedTpl.baseTemplate,
+        hasCustomLayout: resolvedTpl.hasCustomLayout,
       });
     }
   }
@@ -775,47 +963,58 @@ export async function getNonKelasBulkPrintData(
 
     // 5. CAC (pra-assign serial sekuensial!)
     if (includeCac) {
-      const template = buildTemplatePayload(
-        NON_KELAS_KEY_CAC,
-        tplMap.get(NON_KELAS_KEY_CAC),
-      );
+      const baseTplRow = tplMap.get(NON_KELAS_KEY_CAC);
       for (const cert of certs) {
+        const itemId = `cac-${cert.riwayatSantri.id}`;
+        const resolvedTpl = buildTemplatePayloadWithOverride(
+          NON_KELAS_KEY_CAC,
+          baseTplRow,
+          tplMap.get(nonKelasItemOverrideKey(itemId)),
+        );
         const serialNumber = await ensureCacSerial(
           cert.riwayatSantri.id,
           syahadahTpl.tgl_cetak_indo,
         );
         items.push({
-          id: `cac-${cert.riwayatSantri.id}`,
+          id: itemId,
           programKey: NON_KELAS_KEY_CAC,
+          group: "Penghargaan",
           jenisLabel: "Sertifikat CAC",
           nama: cert.masterSantri?.nama || "-",
-          subtitle: cert.program.nama_indo,
+          subtitle: `${serialNumber} · ${cert.program.nama_indo}`,
+          singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
           texts: {
             serialNumber,
-            nama: `${(cert.masterSantri?.nama || "-").toUpperCase()}\nC.AC.`,
-            tglCetak: `Issued in Pare\n${syahadahTpl.tgl_cetak_indo}`,
+            nama: (cert.masterSantri?.nama || "-").toUpperCase(),
           },
           qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
-          template,
+          template: resolvedTpl.template,
+          baseTemplate: resolvedTpl.baseTemplate,
+          hasCustomLayout: resolvedTpl.hasCustomLayout,
         });
       }
     }
 
     // 6a. Martabah Ula — Arabiyah
     if (includeMartabahArab) {
-      const template = buildTemplatePayload(
-        NON_KELAS_KEY_MARTABAH_ARABIYAH,
-        tplMap.get(NON_KELAS_KEY_MARTABAH_ARABIYAH),
-      );
+      const baseTplRow = tplMap.get(NON_KELAS_KEY_MARTABAH_ARABIYAH);
       const mudirArab = resolveMudirForLembaga(syahadahTpl as any, "ARABIYAH");
       for (const cert of certs) {
         if ((cert.program as any)?.kategori === "TURATS") continue;
+        const itemId = `martabah-arab-${cert.riwayatSantri.id}`;
+        const resolvedTpl = buildTemplatePayloadWithOverride(
+          NON_KELAS_KEY_MARTABAH_ARABIYAH,
+          baseTplRow,
+          tplMap.get(nonKelasItemOverrideKey(itemId)),
+        );
         items.push({
-          id: `martabah-arab-${cert.riwayatSantri.id}`,
+          id: itemId,
           programKey: NON_KELAS_KEY_MARTABAH_ARABIYAH,
+          group: "Penghargaan",
           jenisLabel: "Martabah Ula — Markaz Arabiyah",
           nama: cert.masterSantri?.nama || "-",
           subtitle: cert.program.nama_indo,
+          singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
           texts: {
             pembuka: "يقدم مركز العربية الجائزة إلى الطالب/ة المتفوق/ة:",
             nama: cert.masterSantri?.nama || "-",
@@ -826,17 +1025,16 @@ export async function getNonKelasBulkPrintData(
           },
           signatureUrl: mudirArab.signatureUrl,
           stampUrl: "/images/stamp.png",
-          template,
+          template: resolvedTpl.template,
+          baseTemplate: resolvedTpl.baseTemplate,
+          hasCustomLayout: resolvedTpl.hasCustomLayout,
         });
       }
     }
 
     // 6b. Martabah Ula — Turats
     if (includeMartabahTurats) {
-      const template = buildTemplatePayload(
-        NON_KELAS_KEY_MARTABAH_TURATS,
-        tplMap.get(NON_KELAS_KEY_MARTABAH_TURATS),
-      );
+      const baseTplRow = tplMap.get(NON_KELAS_KEY_MARTABAH_TURATS);
       const mudirTurats = resolveMudirForLembaga(syahadahTpl as any, "TURATS");
       const namaMudirTuratsIndo =
         (syahadahTpl as any).nama_mudir_turats || "Ustadz Abdul Wahhab, M.Pd.";
@@ -844,12 +1042,20 @@ export async function getNonKelasBulkPrintData(
         (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";
       for (const cert of certs) {
         if ((cert.program as any)?.kategori !== "TURATS") continue;
+        const itemId = `martabah-turats-${cert.riwayatSantri.id}`;
+        const resolvedTpl = buildTemplatePayloadWithOverride(
+          NON_KELAS_KEY_MARTABAH_TURATS,
+          baseTplRow,
+          tplMap.get(nonKelasItemOverrideKey(itemId)),
+        );
         items.push({
-          id: `martabah-turats-${cert.riwayatSantri.id}`,
+          id: itemId,
           programKey: NON_KELAS_KEY_MARTABAH_TURATS,
+          group: "Penghargaan",
           jenisLabel: "Martabah Ula — Markaz Turats",
           nama: cert.masterSantri?.nama || "-",
           subtitle: cert.program.nama_indo,
+          singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
           texts: {
             pembuka:
               "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
@@ -863,7 +1069,9 @@ export async function getNonKelasBulkPrintData(
           },
           signatureUrl: mudirTurats.signatureUrl,
           stampUrl: "/images/stempel-turats.png",
-          template,
+          template: resolvedTpl.template,
+          baseTemplate: resolvedTpl.baseTemplate,
+          hasCustomLayout: resolvedTpl.hasCustomLayout,
         });
       }
     }
@@ -888,8 +1096,15 @@ export async function getNonKelasBulkPrintData(
 
   let scopeLabel = "Global Semua Syahadah Non-Kelas";
   if (!isAll) {
-    const first = [...summaryMap.values()][0];
-    scopeLabel = first ? first.label : `Non-Kelas (${filter})`;
+    if (filter === "program-khusus") scopeLabel = "Global Program Khusus (Nadi Hufadz)";
+    else if (filter === "organisasi") scopeLabel = "Global Organisasi (Lajnah & OSIM)";
+    else if (filter === "tadrib-funun") scopeLabel = "Global Semua Tadrib Funun";
+    else if (filter === "penghargaan") scopeLabel = "Global Penghargaan (CAC & Martabah Ula)";
+    else if (filter === "martabah-ula") scopeLabel = "Global Martabah Ula";
+    else {
+      const first = [...summaryMap.values()][0];
+      scopeLabel = first ? first.label : `Non-Kelas (${filter})`;
+    }
   }
 
   return {
@@ -897,5 +1112,38 @@ export async function getNonKelasBulkPrintData(
     jenisFilter: filter,
     items,
     summary: [...summaryMap.values()],
+  };
+}
+
+/**
+ * Data lengkap untuk halaman admin `/admin/syahadah-non-kelas`:
+ * katalog seluruh kategori non-kelas + daftar seluruh penerima siap cetak
+ * periode aktif untuk filter kategori, cetak global, dan cetak bulk per kategori.
+ */
+export async function getNonKelasDashboardData(): Promise<NonKelasDashboardData> {
+  const [activeDufah, catalog, bulkAll] = await Promise.all([
+    getActiveDufahName(),
+    getNonKelasCatalog(),
+    getNonKelasBulkPrintData("ALL"),
+  ]);
+
+  const filterByKey = new Map(catalog.map((c) => [c.programKey, c.bulkFilter]));
+
+  const rows: NonKelasDashboardRow[] = bulkAll.items.map((item) => ({
+    id: item.id,
+    programKey: item.programKey,
+    group: item.group || "Lainnya",
+    jenisLabel: item.jenisLabel,
+    bulkFilter: filterByKey.get(item.programKey) || item.programKey,
+    nama: item.nama,
+    detail: item.subtitle || "-",
+    singlePrintHref: item.singlePrintHref || "#",
+    hasCustomLayout: Boolean(item.hasCustomLayout),
+  }));
+
+  return {
+    activeDufah,
+    catalog,
+    rows,
   };
 }

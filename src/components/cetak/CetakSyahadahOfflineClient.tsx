@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import {
   OFFLINE_STAGE_H_MM,
   OFFLINE_STAGE_H_PX,
@@ -35,6 +36,7 @@ export default function CetakSyahadahOfflineClient({
 }: {
   programKey: string;
   data: {
+    riwayatId?: string;
     nama: string;
     texts: Record<string, string>;
     qrDataUrl: string | null;
@@ -43,6 +45,7 @@ export default function CetakSyahadahOfflineClient({
     isMusyarokah?: boolean;
     isHufadz?: boolean;
     template: OfflineTemplate | null;
+    hasCustomLayout?: boolean;
     slotCount?: number;
   };
   mode: "admin" | "santri";
@@ -82,11 +85,41 @@ export default function CetakSyahadahOfflineClient({
   }, [mode]);
 
   if (mode === "admin") {
+    const isRealSantri = Boolean(
+      data.riwayatId && !data.riwayatId.startsWith("dummy-"),
+    );
+
+    const handleSavePerSantri = async (
+      positionsToSave: Record<string, Partial<OfflineFieldCfg>>,
+      ox: number,
+      oy: number,
+    ) => {
+      const res = await fetch("/api/admin/syahadah-offline/riwayat-layout", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          riwayatId: data.riwayatId,
+          fieldPositions: positionsToSave,
+          offsetX: ox,
+          offsetY: oy,
+        }),
+      });
+      if (!res.ok) {
+        toast.error("Gagal menyimpan layout khusus santri");
+        throw new Error("Gagal menyimpan layout khusus santri");
+      }
+      toast.success(`Layout khusus ${data.nama} tersimpan`);
+    };
+
     return (
       <SyahadahOfflineWorkspace
         programKey={programKey}
         titleLabel={`Cetak Syahadah ${data.isMusyarokah ? "Musyarokah" : "Lulus"} — ${data.nama}`}
-        subtitleLabel={`Program: ${programKey} · F4 Portrait (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm)`}
+        subtitleLabel={
+          isRealSantri
+            ? `Program: ${programKey} · F4 Portrait (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm) · Simpan edit berlaku khusus untuk santri ini`
+            : `Program: ${programKey} · F4 Portrait (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm)`
+        }
         backHref="/admin/syahadah"
         backLabel="← Kembali ke Data Syahadah"
         texts={data.texts}
@@ -95,7 +128,7 @@ export default function CetakSyahadahOfflineClient({
         signatureUrl={data.signatureUrl}
         isMusyarokah={Boolean(data.isMusyarokah)}
         isHufadz={Boolean(data.isHufadz)}
-        defaultCetakDenganDesain={Boolean(data.isMusyarokah)}
+        defaultCetakDenganDesain
         backgroundUrl={data.template?.backgroundUrl ?? null}
         positions={positions}
         onPositionsChange={setPositions}
@@ -103,10 +136,11 @@ export default function CetakSyahadahOfflineClient({
         offsetY={offsetY}
         onOffsetXChange={setOffsetX}
         onOffsetYChange={setOffsetY}
-        locked={data.template?.locked ?? false}
+        locked={isRealSantri ? false : (data.template?.locked ?? false)}
         canEdit
         initialEditorActive={false}
         slotCount={data.slotCount ?? 12}
+        onSave={isRealSantri ? handleSavePerSantri : undefined}
       />
     );
   }

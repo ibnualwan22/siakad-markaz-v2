@@ -51,6 +51,7 @@ import {
   Star,
   Clock,
   LayoutGrid,
+  Award,
 } from "lucide-react";
 import { useState, useEffect, useMemo, useRef } from "react";
 
@@ -155,6 +156,7 @@ const navigationGroups: NavGroup[] = [
     title: "Syahadah & Wisuda",
     items: [
       { href: "/admin/syahadah", label: "Data Syahadah", icon: GraduationCap, permissionId: "data_syahadah", keywords: "ijazah sertifikat cetak bulk" },
+      { href: "/admin/syahadah-non-kelas", label: "Syahadah Non-Kelas", icon: Award, permissionId: ["data_syahadah", "layout_syahadah", "nadi_hufadz", "lajnah_syahadah", "osim_syahadah", "tadrib_funun", "martabah_ula"], keywords: "non kelas nadi hufadz lajnah osim tadrib funun cac martabah cetak bulk" },
       { href: "/admin/syahadah-offline", label: "Layout Syahadah", icon: Palette, permissionId: ["data_syahadah", "layout_syahadah"], keywords: "desain template f4 kertas blangko musyarokah" },
       { href: "/admin/akbarnas-mc", label: "Layout Syahadah MC", icon: GraduationCap, permissionId: "data_syahadah", keywords: "akbarnas" },
       { href: "/admin/syahadah-online", label: "Syahadah Online", icon: GraduationCap, permissionId: "syahadah_online", keywords: "kursus online" },

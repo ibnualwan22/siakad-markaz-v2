@@ -22,8 +22,12 @@ export default async function CetakBulkOfflinePage({
   if (!hasPerm) redirect("/login");
 
   const sp = await searchParams;
-  const mode: "lulus" | "musyarokah" =
-    sp.mode === "musyarokah" ? "musyarokah" : "lulus";
+  const mode: "all" | "lulus" | "musyarokah" =
+    sp.mode === "lulus"
+      ? "lulus"
+      : sp.mode === "musyarokah"
+        ? "musyarokah"
+        : "all";
   const kelasId = sp.kelasId?.trim() || null;
   const rawLembaga = (sp.lembaga || "").toUpperCase();
   const lembaga: LembagaId | null =

@@ -305,7 +305,7 @@ export default function TemplateSyahadahOfflineTab({
         signatureUrl={dummySignatureUrl}
         isMusyarokah={isMusyarokah}
         isHufadz={isHufadz}
-        defaultCetakDenganDesain={isMusyarokah}
+        defaultCetakDenganDesain
         backgroundUrl={bg}
         positions={positions}
         onPositionsChange={setPositions}

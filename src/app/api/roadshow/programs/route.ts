@@ -78,8 +78,9 @@ export async function POST(req: Request) {
         );
       }
       const count = await prisma.roadshowMapel.count({ where: { programId } });
+      const hasHarian = Boolean(body.hasHarian);
       const mapel = await prisma.roadshowMapel.create({
-        data: { programId, namaIndo, namaArab, urutan: count },
+        data: { programId, namaIndo, namaArab, urutan: count, hasHarian },
       });
       return NextResponse.json({ mapel });
     }
@@ -139,6 +140,7 @@ export async function PUT(req: Request) {
           ...(body.namaIndo !== undefined ? { namaIndo: String(body.namaIndo).trim() } : {}),
           ...(body.namaArab !== undefined ? { namaArab: String(body.namaArab).trim() } : {}),
           ...(body.urutan !== undefined ? { urutan: Number(body.urutan) } : {}),
+          ...(body.hasHarian !== undefined ? { hasHarian: Boolean(body.hasHarian) } : {}),
         },
       });
       return NextResponse.json({ mapel });

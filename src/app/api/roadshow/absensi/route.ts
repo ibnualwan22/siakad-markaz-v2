@@ -15,8 +15,31 @@ const DAY_INDEX_TO_HARI = [
 function dateToHari(tanggal: string): string {
   const parts = tanggal.split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return "SENIN";
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return DAY_INDEX_TO_HARI[d.getDay()] ?? "SENIN";
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return DAY_INDEX_TO_HARI[d.getUTCDay()] ?? "SENIN";
+}
+
+function getCurrentWibInfo() {
+  const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = nowWib.getUTCFullYear();
+  const m = String(nowWib.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(nowWib.getUTCDate()).padStart(2, "0");
+  const hh = nowWib.getUTCHours();
+  const mm = nowWib.getUTCMinutes();
+  return {
+    date: `${y}-${m}-${d}`,
+    hari: DAY_INDEX_TO_HARI[nowWib.getUTCDay()] ?? "SENIN",
+    time: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+    minutes: hh * 60 + mm,
+  };
+}
+
+function parseTimeToMinutes(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return -1;
+  return h * 60 + m;
 }
 
 export async function GET(req: Request) {
@@ -35,25 +58,192 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "eventId wajib diisi." }, { status: 400 });
   }
 
-  // Always return kelas, sesi, and pengajar options for dropdowns
-  const [kelasList, sesiList, pengajarList] = await Promise.all([
+  const wibInfo = getCurrentWibInfo();
+  const effectiveDate = tanggal || wibInfo.date;
+  const effectiveHari = dateToHari(effectiveDate);
+
+  const [programs, kelasList, sesiList, sesiMapelList, linkedPengajar] = await Promise.all([
+    prisma.roadshowProgram.findMany({
+      where: { eventId },
+      orderBy: [{ urutan: "asc" }, { namaIndo: "asc" }],
+      select: { id: true, namaIndo: true, namaArab: true },
+    }),
     prisma.roadshowKelas.findMany({
       where: { eventId },
       orderBy: { nama: "asc" },
-      include: { program: { select: { namaIndo: true } } },
+      include: { program: { select: { id: true, namaIndo: true } } },
     }),
     prisma.roadshowSesi.findMany({
       where: { eventId },
       orderBy: { nomorSesi: "asc" },
     }),
-    prisma.roadshowPengajar.findMany({
+    prisma.roadshowKelasSesiMapel.findMany({
       where: { eventId },
-      orderBy: { nama: "asc" },
+      include: { mapel: { select: { namaIndo: true } } },
+    }),
+    prisma.roadshowPengajar.findFirst({
+      where: { eventId, userId: auth.session.userId },
+      select: { id: true, nama: true },
     }),
   ]);
 
+  const sesiMapelLookup = new Map<string, string>();
+  for (const sm of sesiMapelList) {
+    if (sm.mapel?.namaIndo) {
+      sesiMapelLookup.set(`${sm.kelasId}__${sm.sesiId}`, sm.mapel.namaIndo);
+    }
+  }
+
+  // Deteksi sesi aktif berdasarkan jam WIB saat ini (untuk fallback admin/non-pengajar)
+  const currentActiveSesi =
+    sesiList.find((s) => {
+      const start = parseTimeToMinutes(s.jamMulai);
+      const end = parseTimeToMinutes(s.jamSelesai);
+      return start >= 0 && end >= 0 && wibInfo.minutes >= start && wibInfo.minutes <= end;
+    }) ??
+    sesiList.find((s) => {
+      const start = parseTimeToMinutes(s.jamMulai);
+      return start > wibInfo.minutes;
+    }) ??
+    sesiList[0] ??
+    null;
+
+  // Deteksi jadwal mengajar pengajar yang login (User SIAKAD)
+  let teacherAutoSelect: {
+    programId: string;
+    programNama: string;
+    kelasId: string;
+    kelasNama: string;
+    sesiId: string;
+    sesiNama: string;
+    jamMulai: string;
+    jamSelesai: string;
+    mapelNama: string | null;
+    hari: string;
+    matchType: "CURRENT_SESSION" | "UPCOMING_SESSION" | "RECENT_SESSION" | "OTHER_DAY";
+  } | null = null;
+
+  let teacherSchedulesToday: Array<{
+    jadwalId: string;
+    programId: string;
+    programNama: string;
+    kelasId: string;
+    kelasNama: string;
+    sesiId: string;
+    sesiNama: string;
+    nomorSesi: number;
+    jamMulai: string;
+    jamSelesai: string;
+    mapelNama: string | null;
+    isNow: boolean;
+  }> = [];
+
+  if (linkedPengajar) {
+    const allTeacherSchedules = await prisma.roadshowJadwal.findMany({
+      where: { eventId, pengajarId: linkedPengajar.id },
+      include: {
+        kelas: {
+          include: { program: { select: { id: true, namaIndo: true } } },
+        },
+        sesi: true,
+        mapel: { select: { namaIndo: true } },
+      },
+      orderBy: [{ sesi: { nomorSesi: "asc" } }],
+    });
+
+    const todaySlots = allTeacherSchedules.filter((j) => j.hari === effectiveHari);
+
+    teacherSchedulesToday = todaySlots.map((j) => {
+      const start = parseTimeToMinutes(j.sesi.jamMulai);
+      const end = parseTimeToMinutes(j.sesi.jamSelesai);
+      const isNow =
+        effectiveDate === wibInfo.date &&
+        start >= 0 &&
+        end >= 0 &&
+        wibInfo.minutes >= start &&
+        wibInfo.minutes <= end;
+      return {
+        jadwalId: j.id,
+        programId: j.kelas.program.id,
+        programNama: j.kelas.program.namaIndo,
+        kelasId: j.kelasId,
+        kelasNama: j.kelas.nama,
+        sesiId: j.sesiId,
+        sesiNama: j.sesi.nama,
+        nomorSesi: j.sesi.nomorSesi,
+        jamMulai: j.sesi.jamMulai,
+        jamSelesai: j.sesi.jamSelesai,
+        mapelNama:
+          sesiMapelLookup.get(`${j.kelasId}__${j.sesiId}`) ?? j.mapel?.namaIndo ?? null,
+        isNow,
+      };
+    });
+
+    if (todaySlots.length > 0) {
+      // 1. Tepat pada jam sesi saat ini
+      const exact = todaySlots.find((j) => {
+        const start = parseTimeToMinutes(j.sesi.jamMulai);
+        const end = parseTimeToMinutes(j.sesi.jamSelesai);
+        return start >= 0 && end >= 0 && wibInfo.minutes >= start && wibInfo.minutes <= end;
+      });
+      // 2. Sesi terdekat yang akan datang hari ini
+      const upcoming = todaySlots.find((j) => {
+        const start = parseTimeToMinutes(j.sesi.jamMulai);
+        return start > wibInfo.minutes;
+      });
+      // 3. Sesi terakhir yang sudah lewat hari ini
+      const recent = todaySlots[todaySlots.length - 1];
+
+      const chosen = exact ?? upcoming ?? recent;
+      const matchType = exact
+        ? "CURRENT_SESSION"
+        : upcoming
+          ? "UPCOMING_SESSION"
+          : "RECENT_SESSION";
+
+      teacherAutoSelect = {
+        programId: chosen.kelas.program.id,
+        programNama: chosen.kelas.program.namaIndo,
+        kelasId: chosen.kelasId,
+        kelasNama: chosen.kelas.nama,
+        sesiId: chosen.sesiId,
+        sesiNama: chosen.sesi.nama,
+        jamMulai: chosen.sesi.jamMulai,
+        jamSelesai: chosen.sesi.jamSelesai,
+        mapelNama: chosen.mapel?.namaIndo ?? null,
+        hari: chosen.hari,
+        matchType,
+      };
+    } else if (allTeacherSchedules.length > 0) {
+      const chosen = allTeacherSchedules[0];
+      teacherAutoSelect = {
+        programId: chosen.kelas.program.id,
+        programNama: chosen.kelas.program.namaIndo,
+        kelasId: chosen.kelasId,
+        kelasNama: chosen.kelas.nama,
+        sesiId: chosen.sesiId,
+        sesiNama: chosen.sesi.nama,
+        jamMulai: chosen.sesi.jamMulai,
+        jamSelesai: chosen.sesi.jamSelesai,
+        mapelNama: chosen.mapel?.namaIndo ?? null,
+        hari: chosen.hari,
+        matchType: "OTHER_DAY",
+      };
+    }
+  }
+
   if (!kelasId || !sesiId || !tanggal) {
-    return NextResponse.json({ kelasList, sesiList, pengajarList, detail: null });
+    return NextResponse.json({
+      programs,
+      kelasList,
+      sesiList,
+      wibInfo,
+      currentActiveSesiId: currentActiveSesi?.id ?? null,
+      teacherProfile: linkedPengajar,
+      teacherAutoSelect,
+      teacherSchedulesToday,
+      detail: null,
+    });
   }
 
   const hari = dateToHari(tanggal);
@@ -71,7 +261,6 @@ export async function GET(req: Request) {
       where: { kelasId_sesiId_tanggal: { kelasId, sesiId, tanggal } },
       include: {
         absenSantri: true,
-        absenPengajar: { include: { pengajar: true } },
       },
     }),
   ]);
@@ -79,76 +268,43 @@ export async function GET(req: Request) {
   const santriStatusMap = new Map(
     (existingSesi?.absenSantri ?? []).map((a) => [a.santriId, a])
   );
-  const pengajarStatusMap = new Map(
-    (existingSesi?.absenPengajar ?? []).map((a) => [a.pengajarId, a])
-  );
-
-  // Combine scheduled pengajar + any already-recorded pengajar for this session
-  const pengajarIds = new Set<string>();
-  const pengajarRows: Array<{
-    pengajarId: string;
-    nama: string;
-    mapelNama: string | null;
-    status: string;
-    penggantiNama: string;
-    keterangan: string;
-    terjadwal: boolean;
-  }> = [];
-
-  for (const j of scheduledJadwal) {
-    if (pengajarIds.has(j.pengajarId)) continue;
-    pengajarIds.add(j.pengajarId);
-    const rec = pengajarStatusMap.get(j.pengajarId);
-    pengajarRows.push({
-      pengajarId: j.pengajarId,
-      nama: j.pengajar.nama,
-      mapelNama: j.mapel?.namaIndo ?? null,
-      status: rec?.status ?? "HADIR",
-      penggantiNama: rec?.penggantiNama ?? "",
-      keterangan: rec?.keterangan ?? "",
-      terjadwal: true,
-    });
-  }
-
-  for (const rec of existingSesi?.absenPengajar ?? []) {
-    if (pengajarIds.has(rec.pengajarId)) continue;
-    pengajarIds.add(rec.pengajarId);
-    pengajarRows.push({
-      pengajarId: rec.pengajarId,
-      nama: rec.pengajar.nama,
-      mapelNama: null,
-      status: rec.status,
-      penggantiNama: rec.penggantiNama ?? "",
-      keterangan: rec.keterangan ?? "",
-      terjadwal: false,
-    });
-  }
 
   return NextResponse.json({
+    programs,
     kelasList,
     sesiList,
-    pengajarList,
+    wibInfo,
+    currentActiveSesiId: currentActiveSesi?.id ?? null,
+    teacherProfile: linkedPengajar,
+    teacherAutoSelect,
+    teacherSchedulesToday,
     detail: {
       hari,
       alreadySaved: Boolean(existingSesi),
       catatan: existingSesi?.catatan ?? "",
       updatedAt: existingSesi?.updatedAt ?? null,
+      sesiMapelNama: sesiMapelLookup.get(`${kelasId}__${sesiId}`) ?? scheduledJadwal[0]?.mapel?.namaIndo ?? null,
+      jadwalInfo: scheduledJadwal.map((j) => ({
+        pengajarNama: j.pengajar.nama,
+        mapelNama:
+          sesiMapelLookup.get(`${kelasId}__${sesiId}`) ?? j.mapel?.namaIndo ?? null,
+      })),
       santriRows: santriList.map((s) => {
         const rec = santriStatusMap.get(s.id);
         return {
           santriId: s.id,
           nama: s.nama,
           gender: s.gender,
-          status: rec?.status ?? "HADIR",
+          // Default NULL (tombol Hadir TIDAK tertekan) saat belum disimpan
+          status: rec?.status ?? null,
           keterangan: rec?.keterangan ?? "",
         };
       }),
-      pengajarRows,
     },
   });
 }
 
-// Simpan absensi santri & pengajar (manual, TANPA auto-submit).
+// Simpan absensi santri saja (manual, TANPA auto-submit, TANPA absen pengajar).
 export async function POST(req: Request) {
   const auth = await getRoadshowSession(["roadshow_edit", "roadshow_absensi"]);
   if (!auth) {
@@ -165,15 +321,7 @@ export async function POST(req: Request) {
     const santriRows = Array.isArray(body.santriRows)
       ? (body.santriRows as Array<{
           santriId: string;
-          status: string;
-          keterangan?: string;
-        }>)
-      : [];
-    const pengajarRows = Array.isArray(body.pengajarRows)
-      ? (body.pengajarRows as Array<{
-          pengajarId: string;
-          status: string;
-          penggantiNama?: string;
+          status: string | null;
           keterangan?: string;
         }>)
       : [];
@@ -186,7 +334,16 @@ export async function POST(req: Request) {
     }
 
     const VALID_SANTRI = new Set(["HADIR", "SAKIT", "IZIN", "ALPHA"]);
-    const VALID_PENGAJAR = new Set(["HADIR", "BADAL", "IZIN", "ALPHA"]);
+    const selectedRows = santriRows.filter(
+      (r) => r.santriId && r.status && VALID_SANTRI.has(r.status)
+    );
+
+    if (selectedRows.length === 0) {
+      return NextResponse.json(
+        { error: "Pilih status kehadiran minimal 1 santri sebelum menyimpan." },
+        { status: 400 }
+      );
+    }
 
     const absenSesi = await prisma.$transaction(async (tx) => {
       const header = await tx.roadshowAbsenSesi.upsert({
@@ -203,36 +360,24 @@ export async function POST(req: Request) {
       });
 
       await tx.roadshowAbsenSantri.deleteMany({ where: { absenSesiId: header.id } });
-      if (santriRows.length > 0) {
-        await tx.roadshowAbsenSantri.createMany({
-          data: santriRows.map((r) => ({
-            absenSesiId: header.id,
-            santriId: r.santriId,
-            status: VALID_SANTRI.has(r.status) ? r.status : "HADIR",
-            keterangan: r.keterangan?.trim() || null,
-          })),
-          skipDuplicates: true,
-        });
-      }
-
-      await tx.roadshowAbsenPengajar.deleteMany({ where: { absenSesiId: header.id } });
-      if (pengajarRows.length > 0) {
-        await tx.roadshowAbsenPengajar.createMany({
-          data: pengajarRows.map((r) => ({
-            absenSesiId: header.id,
-            pengajarId: r.pengajarId,
-            status: VALID_PENGAJAR.has(r.status) ? r.status : "HADIR",
-            penggantiNama: r.penggantiNama?.trim() || null,
-            keterangan: r.keterangan?.trim() || null,
-          })),
-          skipDuplicates: true,
-        });
-      }
+      await tx.roadshowAbsenSantri.createMany({
+        data: selectedRows.map((r) => ({
+          absenSesiId: header.id,
+          santriId: r.santriId,
+          status: r.status as string,
+          keterangan: r.keterangan?.trim() || null,
+        })),
+        skipDuplicates: true,
+      });
 
       return header;
     });
 
-    return NextResponse.json({ ok: true, id: absenSesi.id });
+    return NextResponse.json({
+      ok: true,
+      id: absenSesi.id,
+      savedCount: selectedRows.length,
+    });
   } catch (error) {
     console.error("Save roadshow absensi error:", error);
     return NextResponse.json({ error: "Gagal menyimpan absensi." }, { status: 500 });

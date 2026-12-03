@@ -34,28 +34,32 @@ export async function GET(req: Request) {
     prisma.roadshowKelas.findMany({
       where: { eventId },
       orderBy: { nama: "asc" },
-      include: { program: { select: { id: true, namaIndo: true, namaArab: true } } },
+      include: {
+        program: { select: { id: true, namaIndo: true, namaArab: true, kkm: true } },
+      },
     }),
     prisma.roadshowSantri.findMany({
       where: {
         eventId,
-        ...(kelasId ? { kelasId } : {}),
-        ...(programId ? { kelas: { programId } } : {}),
-      },
+      ...(kelasId ? { kelasId } : {}),
+      ...(programId ? { kelas: { programId } } : {}),
+    },
       orderBy: { nama: "asc" },
       include: {
-        kelas: {
-          include: {
-            program: {
-              include: {
-                mapelList: { orderBy: [{ urutan: "asc" }, { namaIndo: "asc" }] },
+              kelas: {
+                include: {
+                  program: {
+                    include: {
+                      mapelList: { orderBy: [{ urutan: "asc" }, { namaIndo: "asc" }] },
+                    },
+                  },
+                },
               },
             },
+            nilaiList: true,
+            nilaiHarianList: true,
           },
-        },
-        nilaiList: true,
-      },
-    }),
+        }),
   ]);
 
   const rows = santriList.map((s) => {
@@ -63,7 +67,8 @@ export async function GET(req: Request) {
     const computed = computeSantriMapelAverages(
       mapels,
       s.nilaiList.map((n) => ({ mapelId: n.mapelId, usbu: n.usbu, skor: n.skor })),
-      event.jumlahUsbu
+      event.jumlahUsbu,
+      s.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
     );
     return {
       santriId: s.id,
@@ -73,6 +78,7 @@ export async function GET(req: Request) {
       kelasNama: s.kelas?.nama ?? "-",
       programId: s.kelas?.program?.id ?? null,
       programNama: s.kelas?.program?.namaIndo ?? "-",
+      kkm: s.kelas?.program?.kkm ?? 70,
       statusSyahadah: s.statusSyahadah,
       ...computed,
     };
@@ -104,11 +110,11 @@ export async function POST(req: Request) {
     const eventId = String(body.eventId ?? "");
     const entries = Array.isArray(body.entries)
       ? (body.entries as Array<{
-          santriId: string;
-          mapelId: string;
-          usbu: number;
-          skor: number | null | "";
-        }>)
+        santriId: string;
+        mapelId: string;
+        usbu: number;
+        skor: number | null | "";
+      }>)
       : [];
 
     if (!eventId) {

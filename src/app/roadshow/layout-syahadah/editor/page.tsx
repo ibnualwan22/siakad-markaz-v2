@@ -6,6 +6,7 @@ import {
   getRoadshowSyahadahLayout,
 } from "@/lib/roadshow";
 import { RoadshowLayoutEditorClient } from "@/components/roadshow/roadshow-layout-editor-client";
+import { DEFAULT_ROADSHOW_SYAHADAH_WORDING } from "@/lib/roadshow-constants";
 import { notFound, redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +76,16 @@ export default async function RoadshowLayoutEditorPage({
       tgl_selesai_arab: config.tglSelesaiArab || "١٥ يناير ٢٠٢٦",
       jabatan_mudir_arab: config.jabatanMudirArab || "مدير مركز العربية",
       nama_mudir_arab: config.namaMudirArab || "اسم المدير",
-      teks_dufah_arab: config.teksKegiatanArab || `رودشو ${event.lembagaMitra}`,
+      teks_dufah_arab: config.teksKegiatanArab || event.lembagaMitra,
+      paragraf_pembuka_arab:
+        config.paragrafPembukaArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.paragrafPembukaArab,
+      teks_pengantar_kegiatan_arab:
+        config.teksPengantarKegiatanArab ||
+        DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPengantarKegiatanArab,
+      teks_periode_arab:
+        config.teksPeriodeArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPeriodeArab,
+      doa_penutup_arab:
+        config.doaPenutupArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.doaPenutupArab,
       ttdUrl: config.ttdUrl ?? null,
       bgUrl: config.bgUrl ?? null,
     },

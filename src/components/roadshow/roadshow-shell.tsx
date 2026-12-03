@@ -46,13 +46,13 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/roadshow/jadwal", label: "Jadwal Pengajar", icon: CalendarDays },
       {
         href: "/roadshow/absensi",
-        label: "Absen Santri & Pengajar",
+        label: "Absen Santri",
         icon: ClipboardCheck,
         perms: ["roadshow", "roadshow_edit", "roadshow_absensi"],
       },
       {
         href: "/roadshow/rekap",
-        label: "Rekap Absen & Pengajar",
+        label: "Rekap Absen Santri",
         icon: BarChart3,
         perms: ["roadshow", "roadshow_edit", "roadshow_absensi"],
       },
@@ -63,7 +63,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       {
         href: "/roadshow/nilai",
-        label: "Input Nilai Usbu'i",
+        label: "Input Nilai & Harian",
         icon: Award,
         perms: ["roadshow", "roadshow_edit", "roadshow_nilai"],
       },

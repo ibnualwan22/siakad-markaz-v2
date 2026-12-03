@@ -2,6 +2,41 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getRoadshowSession } from "@/lib/roadshow";
 
+async function generateNextNoSyahadahBatch(
+  eventId: string,
+  count: number
+): Promise<string[]> {
+  if (count <= 0) return [];
+  const event = await prisma.roadshowEvent.findUnique({
+    where: { id: eventId },
+    select: { tanggalMulai: true, createdAt: true },
+  });
+  const year = (event?.tanggalMulai ?? event?.createdAt ?? new Date()).getFullYear();
+  const prefix = `RS-${year}-`;
+
+  const existing = await prisma.roadshowSantri.findMany({
+    where: { noSyahadah: { startsWith: prefix } },
+    select: { noSyahadah: true },
+  });
+
+  let maxNum = 0;
+  for (const row of existing) {
+    const val = row.noSyahadah ?? "";
+    const tail = val.slice(prefix.length);
+    const parsed = parseInt(tail, 10);
+    if (Number.isFinite(parsed) && parsed > maxNum) {
+      maxNum = parsed;
+    }
+  }
+
+  const codes: string[] = [];
+  for (let i = 1; i <= count; i++) {
+    const seq = String(maxNum + i).padStart(4, "0");
+    codes.push(`${prefix}${seq}`);
+  }
+  return codes;
+}
+
 export async function GET(req: Request) {
   const auth = await getRoadshowSession();
   if (!auth) {
@@ -46,32 +81,44 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "eventId wajib diisi." }, { status: 400 });
     }
 
-    // Bulk import support
+    // Bulk import support (Nomor Syahadah selalu digenerate otomatis oleh sistem)
     if (Array.isArray(body.items)) {
       const kelasIdDefault = body.kelasId ? String(body.kelasId) : null;
-      const validItems = (body.items as Array<Record<string, unknown>>)
-        .map((item) => ({
-          eventId,
-          kelasId: item.kelasId ? String(item.kelasId) : kelasIdDefault,
-          nama: String(item.nama ?? "").trim(),
-          namaArab: item.namaArab ? String(item.namaArab).trim() : null,
-          gender: item.gender === "BANAT" ? "BANAT" : "BANIN",
-          tempatLahir: item.tempatLahir ? String(item.tempatLahir).trim() : null,
-          tanggalLahir: item.tanggalLahir ? String(item.tanggalLahir).trim() : null,
-          alamat: item.alamat ? String(item.alamat).trim() : null,
-          noSyahadah: item.noSyahadah ? String(item.noSyahadah).trim() : null,
-          statusSyahadah: item.statusSyahadah === "MUSYAROKAH" ? "MUSYAROKAH" : "LULUS",
-        }))
+      const cleaned = (body.items as Array<Record<string, unknown>>)
+        .map((item) => {
+          const rawGender = String(item.gender ?? "").trim().toUpperCase();
+          const gender =
+            rawGender === "BANAT" || rawGender === "P" || rawGender === "PEREMPUAN" || rawGender === "PUTRI"
+              ? "BANAT"
+              : "BANIN";
+          return {
+            eventId,
+            kelasId: item.kelasId ? String(item.kelasId) : kelasIdDefault,
+            nama: String(item.nama ?? "").trim(),
+            namaArab: item.namaArab ? String(item.namaArab).trim() : null,
+            gender,
+            tempatLahir: item.tempatLahir ? String(item.tempatLahir).trim() : null,
+            tanggalLahir: item.tanggalLahir ? String(item.tanggalLahir).trim() : null,
+            alamat: item.alamat ? String(item.alamat).trim() : null,
+            statusSyahadah: item.statusSyahadah === "MUSYAROKAH" ? "MUSYAROKAH" : "LULUS",
+          };
+        })
         .filter((x) => x.nama.length > 0);
 
-      if (validItems.length === 0) {
+      if (cleaned.length === 0) {
         return NextResponse.json(
           { error: "Tidak ada baris santri valid untuk diimpor." },
           { status: 400 }
         );
       }
 
-      const result = await prisma.roadshowSantri.createMany({ data: validItems });
+      const codes = await generateNextNoSyahadahBatch(eventId, cleaned.length);
+      const dataToInsert = cleaned.map((item, idx) => ({
+        ...item,
+        noSyahadah: codes[idx],
+      }));
+
+      const result = await prisma.roadshowSantri.createMany({ data: dataToInsert });
       return NextResponse.json({ createdCount: result.count });
     }
 
@@ -83,6 +130,8 @@ export async function POST(req: Request) {
       );
     }
 
+    const [autoNoSyahadah] = await generateNextNoSyahadahBatch(eventId, 1);
+
     const santri = await prisma.roadshowSantri.create({
       data: {
         eventId,
@@ -93,7 +142,7 @@ export async function POST(req: Request) {
         tempatLahir: body.tempatLahir ? String(body.tempatLahir).trim() : null,
         tanggalLahir: body.tanggalLahir ? String(body.tanggalLahir).trim() : null,
         alamat: body.alamat ? String(body.alamat).trim() : null,
-        noSyahadah: body.noSyahadah ? String(body.noSyahadah).trim() : null,
+        noSyahadah: autoNoSyahadah,
         statusSyahadah: body.statusSyahadah === "MUSYAROKAH" ? "MUSYAROKAH" : "LULUS",
       },
     });
@@ -118,6 +167,21 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "ID santri wajib diisi." }, { status: 400 });
     }
 
+    const existing = await prisma.roadshowSantri.findUnique({
+      where: { id },
+      select: { eventId: true, noSyahadah: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Santri tidak ditemukan." }, { status: 404 });
+    }
+
+    // Backfill nomor syahadah otomatis jika santri lama belum punya
+    let autoBackfill: string | undefined;
+    if (!existing.noSyahadah) {
+      const [code] = await generateNextNoSyahadahBatch(existing.eventId, 1);
+      autoBackfill = code;
+    }
+
     const santri = await prisma.roadshowSantri.update({
       where: { id },
       data: {
@@ -140,9 +204,7 @@ export async function PUT(req: Request) {
         ...(body.alamat !== undefined
           ? { alamat: body.alamat ? String(body.alamat).trim() : null }
           : {}),
-        ...(body.noSyahadah !== undefined
-          ? { noSyahadah: body.noSyahadah ? String(body.noSyahadah).trim() : null }
-          : {}),
+        ...(autoBackfill ? { noSyahadah: autoBackfill } : {}),
         ...(body.statusSyahadah !== undefined
           ? {
               statusSyahadah:

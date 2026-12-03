@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Trash2, Users, CalendarDays, X } from "lucide-react";
+import { Plus, Trash2, Users, CalendarDays, X, BookOpen } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 const HARI_LIST = ["SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU", "AHAD"];
@@ -32,7 +32,22 @@ type JadwalItem = {
   mapel: { id: string; namaIndo: string } | null;
   pengajar: { id: string; nama: string };
 };
-type SiakadUser = { id: string; name: string; username: string; role: string };
+type SesiMapelItem = {
+  id: string;
+  kelasId: string;
+  sesiId: string;
+  mapelId: string | null;
+  mapel: { id: string; namaIndo: string } | null;
+};
+type SiakadUser = {
+  id: string;
+  nama: string;
+  name?: string;
+  username: string;
+  role: string;
+  noHp?: string | null;
+  hasRoadshowAccess?: boolean;
+};
 
 export default function RoadshowJadwalPage() {
   const { activeEventId, activeEvent, canEdit, refreshEvents } = useRoadshow();
@@ -40,6 +55,7 @@ export default function RoadshowJadwalPage() {
   const [jadwalList, setJadwalList] = useState<JadwalItem[]>([]);
   const [sesiList, setSesiList] = useState<SesiItem[]>([]);
   const [kelasList, setKelasList] = useState<KelasItem[]>([]);
+  const [sesiMapelList, setSesiMapelList] = useState<SesiMapelItem[]>([]);
   const [siakadUsers, setSiakadUsers] = useState<SiakadUser[]>([]);
   const [selectedKelasId, setSelectedKelasId] = useState("");
   const [loading, setLoading] = useState(false);
@@ -50,10 +66,10 @@ export default function RoadshowJadwalPage() {
   const [pengajarHp, setPengajarHp] = useState("");
   const [pengajarKet, setPengajarKet] = useState("");
 
-  // Cell editor modal (multi-pengajar + mapel)
+  // Cell editor modal (multi-pengajar saja — mapel diatur di kolom Sesi!)
   const [editCell, setEditCell] = useState<{ hari: string; sesiId: string } | null>(null);
-  const [cellMapelId, setCellMapelId] = useState("");
   const [cellPengajarIds, setCellPengajarIds] = useState<string[]>([]);
+  const [applyAllDays, setApplyAllDays] = useState(false);
   const [savingCell, setSavingCell] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -61,11 +77,15 @@ export default function RoadshowJadwalPage() {
     setLoading(true);
     try {
       const res = await fetch(`/api/roadshow/jadwal?eventId=${activeEventId}`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        toast.error("Gagal memuat data tim pengajar & jadwal");
+        return;
+      }
       const data = await res.json();
       setPengajarList(data.pengajarList ?? []);
       setJadwalList(data.jadwalList ?? []);
       setSesiList(data.sesiList ?? []);
+      setSesiMapelList(data.sesiMapelList ?? []);
       const kl: KelasItem[] = data.kelasList ?? [];
       setKelasList(kl);
       setSiakadUsers(data.siakadUsers ?? []);
@@ -80,6 +100,27 @@ export default function RoadshowJadwalPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Map (kelasId__sesiId) -> mapelId
+  const sesiMapelLookup = useMemo(() => {
+    const m = new Map<string, { mapelId: string; namaIndo: string }>();
+    for (const sm of sesiMapelList) {
+      if (sm.mapelId && sm.mapel) {
+        m.set(`${sm.kelasId}__${sm.sesiId}`, {
+          mapelId: sm.mapelId,
+          namaIndo: sm.mapel.namaIndo,
+        });
+      }
+    }
+    // Fallback untuk data lama yang mapel-nya sempat tersimpan di RoadshowJadwal
+    for (const j of jadwalList) {
+      const key = `${j.kelasId}__${j.sesiId}`;
+      if (!m.has(key) && j.mapelId && j.mapel) {
+        m.set(key, { mapelId: j.mapelId, namaIndo: j.mapel.namaIndo });
+      }
+    }
+    return m;
+  }, [sesiMapelList, jadwalList]);
 
   async function addPengajar(e: React.FormEvent) {
     e.preventDefault();
@@ -121,6 +162,27 @@ export default function RoadshowJadwalPage() {
     await Promise.all([loadData(), refreshEvents()]);
   }
 
+  async function handleChangeSesiMapel(sesiId: string, mapelId: string) {
+    if (!activeEventId || !selectedKelasId || !canEdit) return;
+    const res = await fetch("/api/roadshow/jadwal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "set_sesi_mapel",
+        eventId: activeEventId,
+        kelasId: selectedKelasId,
+        sesiId,
+        mapelId: mapelId || null,
+      }),
+    });
+    if (!res.ok) {
+      toast.error("Gagal menyimpan mapel sesi");
+      return;
+    }
+    toast.success("Mapel sesi diperbarui untuk semua hari");
+    await loadData();
+  }
+
   const activeKelas = kelasList.find((k) => k.id === selectedKelasId) ?? null;
 
   function openCellModal(hari: string, sesiId: string) {
@@ -128,8 +190,8 @@ export default function RoadshowJadwalPage() {
     const existing = jadwalList.filter(
       (j) => j.kelasId === selectedKelasId && j.hari === hari && j.sesiId === sesiId
     );
-    setCellMapelId(existing[0]?.mapelId ?? "");
     setCellPengajarIds(existing.map((j) => j.pengajarId));
+    setApplyAllDays(false);
     setEditCell({ hari, sesiId });
   }
 
@@ -152,15 +214,19 @@ export default function RoadshowJadwalPage() {
           kelasId: selectedKelasId,
           hari: editCell.hari,
           sesiId: editCell.sesiId,
-          mapelId: cellMapelId || null,
           pengajarIds: cellPengajarIds,
+          applyAllDays,
         }),
       });
       if (!res.ok) {
         toast.error("Gagal menyimpan jadwal");
         return;
       }
-      toast.success("Jadwal sesi disimpan");
+      toast.success(
+        applyAllDays
+          ? "Pengajar diterapkan ke semua hari pada sesi ini"
+          : "Jadwal pengajar disimpan"
+      );
       setEditCell(null);
       await loadData();
     } finally {
@@ -176,6 +242,10 @@ export default function RoadshowJadwalPage() {
     );
   }
 
+  const editCellSesiMapel = editCell
+    ? sesiMapelLookup.get(`${selectedKelasId}__${editCell.sesiId}`)
+    : null;
+
   return (
     <div className="space-y-6">
       <div>
@@ -183,8 +253,8 @@ export default function RoadshowJadwalPage() {
           Tim Pengajar &amp; Jadwal Mengajar
         </h1>
         <p className="text-sm text-slate-500">
-          Kelola daftar pengajar (dari akun SIAKAD atau pengajar tamu) dan atur
-          jadwal per kelas &times; hari &times; sesi (mendukung multi-pengajar).
+          Atur <strong>Mapel per Sesi</strong> (berlaku setiap hari) dan plot{" "}
+          <strong>Pengajar</strong> dari akun SIAKAD atau pengajar tamu.
         </p>
       </div>
 
@@ -203,16 +273,36 @@ export default function RoadshowJadwalPage() {
                 const uid = e.target.value;
                 setPickUserId(uid);
                 const u = siakadUsers.find((x) => x.id === uid);
-                if (u) setPengajarNama(u.name);
+                if (u) {
+                  setPengajarNama(u.nama || u.name || "");
+                  if (u.noHp) setPengajarHp(u.noHp);
+                }
               }}
               className="sm:col-span-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
             >
               <option value="">— Pilih dari User SIAKAD (opsional) —</option>
-              {siakadUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.role})
-                </option>
-              ))}
+              {siakadUsers.some((u) => u.hasRoadshowAccess) && (
+                <optgroup label="User dengan Akses Roadshow">
+                  {siakadUsers
+                    .filter((u) => u.hasRoadshowAccess)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama || u.name} ({u.role})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+              {siakadUsers.some((u) => !u.hasRoadshowAccess) && (
+                <optgroup label="User SIAKAD Lainnya">
+                  {siakadUsers
+                    .filter((u) => !u.hasRoadshowAccess)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nama || u.name} ({u.role})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
             </select>
             <input
               value={pengajarNama}
@@ -255,6 +345,11 @@ export default function RoadshowJadwalPage() {
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
               >
                 <span className="font-bold text-slate-800">{p.nama}</span>
+                {p.userId && (
+                  <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    Akun SIAKAD
+                  </span>
+                )}
                 {p.keterangan && (
                   <span className="text-[11px] text-slate-500">({p.keterangan})</span>
                 )}
@@ -273,12 +368,17 @@ export default function RoadshowJadwalPage() {
         </div>
       </div>
 
-      {/* Section 2: Grid Jadwal per Kelas */}
+      {/* Section 2: Grid Jadwal per Kelas (Mapel di level Sesi, Pengajar per sel/semua hari) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-emerald-600" />
-            Grid Jadwal Mengajar (Klik sel untuk atur pengajar &amp; mapel)
+          <div>
+            <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-emerald-600" />
+              Grid Jadwal Mengajar
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pilih <strong>Mapel</strong> langsung di kolom Sesi (berlaku setiap hari), lalu klik sel hari untuk menentukan pengajar.
+            </p>
           </div>
           <select
             value={selectedKelasId}
@@ -308,16 +408,16 @@ export default function RoadshowJadwalPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs min-w-[760px]">
+            <table className="w-full border-collapse text-xs min-w-[820px]">
               <thead>
                 <tr className="bg-slate-50 text-slate-600">
-                  <th className="border border-slate-200 px-3 py-2 text-left font-bold">
-                    Sesi / Jam
+                  <th className="border border-slate-200 px-3 py-2.5 text-left font-bold min-w-[190px]">
+                    Sesi / Jam &amp; Mapel
                   </th>
                   {HARI_LIST.map((h) => (
                     <th
                       key={h}
-                      className="border border-slate-200 px-2 py-2 text-center font-bold"
+                      className="border border-slate-200 px-2 py-2.5 text-center font-bold"
                     >
                       {h}
                     </th>
@@ -325,71 +425,93 @@ export default function RoadshowJadwalPage() {
                 </tr>
               </thead>
               <tbody>
-                {sesiList.map((sesi) => (
-                  <tr key={sesi.id}>
-                    <td className="border border-slate-200 bg-slate-50/70 px-3 py-2.5 whitespace-nowrap">
-                      <div className="font-bold text-slate-900">{sesi.nama}</div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        {sesi.jamMulai} - {sesi.jamSelesai}
-                      </div>
-                    </td>
-                    {HARI_LIST.map((hari) => {
-                      const items = jadwalList.filter(
-                        (j) =>
-                          j.kelasId === selectedKelasId &&
-                          j.hari === hari &&
-                          j.sesiId === sesi.id
-                      );
-                      return (
-                        <td
-                          key={hari}
-                          onClick={() => openCellModal(hari, sesi.id)}
-                          className={`border border-slate-200 p-2 align-top transition ${
-                            canEdit ? "cursor-pointer hover:bg-emerald-50/60" : ""
-                          }`}
-                        >
-                          {items.length === 0 ? (
-                            <span className="text-[11px] text-slate-300">—</span>
-                          ) : (
-                            <div className="space-y-1">
-                              {items[0]?.mapel && (
-                                <div className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                                  {items[0].mapel.namaIndo}
-                                </div>
-                              )}
-                              {items.map((it) => (
-                                <div
-                                  key={it.id}
-                                  className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-900"
-                                >
-                                  {it.pengajar.nama}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                {sesiList.map((sesi) => {
+                  const sm = sesiMapelLookup.get(`${selectedKelasId}__${sesi.id}`);
+                  return (
+                    <tr key={sesi.id}>
+                      <td className="border border-slate-200 bg-slate-50/70 px-3 py-2.5 align-top space-y-2">
+                        <div>
+                          <div className="font-bold text-slate-900">{sesi.nama}</div>
+                          <div className="text-[11px] font-mono text-slate-500">
+                            {sesi.jamMulai} - {sesi.jamSelesai}
+                          </div>
+                        </div>
+                        {canEdit ? (
+                          <select
+                            value={sm?.mapelId ?? ""}
+                            onChange={(e) =>
+                              void handleChangeSesiMapel(sesi.id, e.target.value)
+                            }
+                            className="w-full rounded-lg border border-amber-300 bg-amber-50/80 px-2 py-1 text-[11px] font-bold text-amber-950 focus:border-amber-500 focus:outline-none"
+                          >
+                            <option value="">— Mapel Sesi —</option>
+                            {activeKelas.program.mapelList.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.namaIndo}
+                              </option>
+                            ))}
+                          </select>
+                        ) : sm ? (
+                          <div className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            <BookOpen className="h-3 w-3" />
+                            {sm.namaIndo}
+                          </div>
+                        ) : null}
+                      </td>
+                      {HARI_LIST.map((hari) => {
+                        const items = jadwalList.filter(
+                          (j) =>
+                            j.kelasId === selectedKelasId &&
+                            j.hari === hari &&
+                            j.sesiId === sesi.id
+                        );
+                        return (
+                          <td
+                            key={hari}
+                            onClick={() => openCellModal(hari, sesi.id)}
+                            className={`border border-slate-200 p-2 align-top transition ${
+                              canEdit ? "cursor-pointer hover:bg-emerald-50/60" : ""
+                            }`}
+                          >
+                            {items.length === 0 ? (
+                              <span className="text-[11px] text-slate-300">—</span>
+                            ) : (
+                              <div className="space-y-1">
+                                {items.map((it) => (
+                                  <div
+                                    key={it.id}
+                                    className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-900"
+                                  >
+                                    {it.pengajar.nama}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Modal Edit Cell */}
+      {/* Modal Edit Cell (Pengajar saja; Mapel sudah di level Sesi) */}
       {editCell && activeKelas && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Atur Jadwal — {editCell.hari}
+                  Atur Pengajar — {editCell.hari}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {activeKelas.nama} •{" "}
                   {sesiList.find((s) => s.id === editCell.sesiId)?.nama}
+                  {editCellSesiMapel ? ` • Mapel: ${editCellSesiMapel.namaIndo}` : ""}
                 </p>
               </div>
               <button
@@ -399,24 +521,6 @@ export default function RoadshowJadwalPage() {
               >
                 <X className="h-5 w-5" />
               </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Mata Pelajaran (opsional)
-              </label>
-              <select
-                value={cellMapelId}
-                onChange={(e) => setCellMapelId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">— Tanpa Mapel Khusus —</option>
-                {activeKelas.program.mapelList.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.namaIndo}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
@@ -453,6 +557,16 @@ export default function RoadshowJadwalPage() {
                 </div>
               )}
             </div>
+
+            <label className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-2.5 text-xs font-semibold text-indigo-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={applyAllDays}
+                onChange={(e) => setApplyAllDays(e.target.checked)}
+                className="h-4 w-4 accent-indigo-600"
+              />
+              <span>Terapkan pengajar ini ke semua hari (Senin–Ahad) pada sesi ini</span>
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <button

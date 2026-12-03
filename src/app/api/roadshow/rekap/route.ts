@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getRoadshowSession } from "@/lib/roadshow";
 
+function toIsoDate(d: Date | null | undefined): string | null {
+  if (!d) return null;
+  return d.toISOString().slice(0, 10);
+}
+
 export async function GET(req: Request) {
   const auth = await getRoadshowSession(["roadshow", "roadshow_edit", "roadshow_absensi"]);
   if (!auth) {
@@ -26,7 +31,11 @@ export async function GET(req: Request) {
         }
       : undefined;
 
-  const [kelasList, santriList, pengajarList, absenSesiList] = await Promise.all([
+  const [event, kelasList, santriList, absenSesiList] = await Promise.all([
+    prisma.roadshowEvent.findUnique({
+      where: { id: eventId },
+      select: { id: true, nama: true, tanggalMulai: true, tanggalSelesai: true },
+    }),
     prisma.roadshowKelas.findMany({
       where: { eventId },
       orderBy: { nama: "asc" },
@@ -41,10 +50,6 @@ export async function GET(req: Request) {
         },
       },
     }),
-    prisma.roadshowPengajar.findMany({
-      where: { eventId },
-      orderBy: { nama: "asc" },
-    }),
     prisma.roadshowAbsenSesi.findMany({
       where: {
         eventId,
@@ -55,7 +60,6 @@ export async function GET(req: Request) {
         kelas: { select: { nama: true } },
         sesi: { select: { nomorSesi: true, nama: true, jamMulai: true, jamSelesai: true } },
         absenSantri: true,
-        absenPengajar: true,
       },
       orderBy: [{ tanggal: "desc" }, { sesi: { nomorSesi: "asc" } }],
     }),
@@ -70,15 +74,6 @@ export async function GET(req: Request) {
     santriStats.set(s.id, { hadir: 0, sakit: 0, izin: 0, alpha: 0, total: 0 });
   }
 
-  // Aggregate Pengajar attendance
-  const pengajarStats = new Map<
-    string,
-    { hadir: number; badal: number; izin: number; alpha: number; total: number }
-  >();
-  for (const p of pengajarList) {
-    pengajarStats.set(p.id, { hadir: 0, badal: 0, izin: 0, alpha: 0, total: 0 });
-  }
-
   for (const sesi of absenSesiList) {
     for (const a of sesi.absenSantri) {
       const st = santriStats.get(a.santriId);
@@ -88,15 +83,6 @@ export async function GET(req: Request) {
       else if (a.status === "SAKIT") st.sakit += 1;
       else if (a.status === "IZIN") st.izin += 1;
       else if (a.status === "ALPHA") st.alpha += 1;
-    }
-    for (const p of sesi.absenPengajar) {
-      const st = pengajarStats.get(p.pengajarId);
-      if (!st) continue;
-      st.total += 1;
-      if (p.status === "HADIR") st.hadir += 1;
-      else if (p.status === "BADAL") st.badal += 1;
-      else if (p.status === "IZIN") st.izin += 1;
-      else if (p.status === "ALPHA") st.alpha += 1;
     }
   }
 
@@ -114,19 +100,6 @@ export async function GET(req: Request) {
     };
   });
 
-  const rekapPengajar = pengajarList.map((p) => {
-    const st = pengajarStats.get(p.id)!;
-    const persentase = st.total > 0 ? Math.round((st.hadir / st.total) * 1000) / 10 : 0;
-    return {
-      id: p.id,
-      nama: p.nama,
-      noHp: p.noHp,
-      keterangan: p.keterangan,
-      ...st,
-      persentase,
-    };
-  });
-
   const riwayatSesi = absenSesiList.map((s) => ({
     id: s.id,
     tanggal: s.tanggal,
@@ -134,15 +107,19 @@ export async function GET(req: Request) {
     sesiLabel: `${s.sesi.nama} (${s.sesi.jamMulai}-${s.sesi.jamSelesai})`,
     catatan: s.catatan,
     hadirSantri: s.absenSantri.filter((a) => a.status === "HADIR").length,
+    izinSantri: s.absenSantri.filter((a) => a.status === "IZIN").length,
+    sakitSantri: s.absenSantri.filter((a) => a.status === "SAKIT").length,
+    alphaSantri: s.absenSantri.filter((a) => a.status === "ALPHA").length,
     totalSantri: s.absenSantri.length,
-    hadirPengajar: s.absenPengajar.filter((a) => a.status === "HADIR").length,
-    totalPengajar: s.absenPengajar.length,
   }));
 
   return NextResponse.json({
+    eventRange: {
+      tanggalMulai: toIsoDate(event?.tanggalMulai),
+      tanggalSelesai: toIsoDate(event?.tanggalSelesai),
+    },
     kelasList,
     rekapSantri,
-    rekapPengajar,
     riwayatSesi,
   });
 }

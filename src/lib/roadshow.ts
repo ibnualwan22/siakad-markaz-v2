@@ -8,6 +8,7 @@ import {
   mergeLayout,
   type LayoutData,
 } from "@/lib/syahadah-layout";
+import { DEFAULT_ROADSHOW_SYAHADAH_WORDING } from "@/lib/roadshow-constants";
 
 export const ROADSHOW_ANY_PERMISSIONS = [
   "roadshow",
@@ -54,9 +55,10 @@ export function canRoadshow(permissions: string[], ...needed: string[]): boolean
 }
 
 export function computeSantriMapelAverages(
-  mapels: Array<{ id: string; namaIndo: string; namaArab: string }>,
+  mapels: Array<{ id: string; namaIndo: string; namaArab: string; hasHarian?: boolean }>,
   nilaiRows: Array<{ mapelId: string; usbu: number; skor: number }>,
-  jumlahUsbu: number
+  jumlahUsbu: number,
+  nilaiHarianRows?: Array<{ mapelId: string; skor: number }>
 ) {
   const byMapel = new Map<string, Map<number, number>>();
   for (const n of nilaiRows) {
@@ -67,6 +69,17 @@ export function computeSantriMapelAverages(
       byMapel.set(n.mapelId, m);
     }
     m.set(n.usbu, n.skor);
+  }
+
+  const harianByMapel = new Map<string, number[]>();
+  for (const h of nilaiHarianRows ?? []) {
+    if (!Number.isFinite(h.skor)) continue;
+    let arr = harianByMapel.get(h.mapelId);
+    if (!arr) {
+      arr = [];
+      harianByMapel.set(h.mapelId, arr);
+    }
+    arr.push(h.skor);
   }
 
   const perMapel = mapels.map((m) => {
@@ -82,16 +95,49 @@ export function computeSantriMapelAverages(
         usbuScores[u] = null;
       }
     }
-    const avg =
+    const usbuAvg =
       scores.length > 0
         ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100
         : null;
+
+    const hasHarian = Boolean(m.hasHarian);
+    const hScores = hasHarian ? harianByMapel.get(m.id) ?? [] : [];
+    const harianAvg =
+      hasHarian && hScores.length > 0
+        ? Math.round((hScores.reduce((a, b) => a + b, 0) / hScores.length) * 100) / 100
+        : null;
+
+    let finalSkor: number | null = usbuAvg;
+    let rumus: "AKUMULASI_50_50" | "USBU_ONLY" | "HARIAN_ONLY" | "EMPTY" =
+      usbuAvg !== null ? "USBU_ONLY" : "EMPTY";
+
+    if (hasHarian) {
+      if (harianAvg !== null && usbuAvg !== null) {
+        finalSkor = Math.round((harianAvg * 0.5 + usbuAvg * 0.5) * 100) / 100;
+        rumus = "AKUMULASI_50_50";
+      } else if (usbuAvg !== null) {
+        finalSkor = usbuAvg;
+        rumus = "USBU_ONLY";
+      } else if (harianAvg !== null) {
+        finalSkor = harianAvg;
+        rumus = "HARIAN_ONLY";
+      } else {
+        finalSkor = null;
+        rumus = "EMPTY";
+      }
+    }
+
     return {
       mapelId: m.id,
       nama_indo: m.namaIndo,
       nama_arab: m.namaArab,
+      hasHarian,
       usbuScores,
-      skor: avg,
+      usbuAvg,
+      harianAvg,
+      harianCount: hScores.length,
+      skor: finalSkor,
+      rumus,
     };
   });
 
@@ -143,8 +189,12 @@ export async function ensureRoadshowSyahadahConfig(eventId: string) {
       jabatanMudirIndo: regularTemplate?.jabatan_mudir_indo ?? "Direktur Markaz Arabiyah",
       jabatanMudirArab: regularTemplate?.jabatan_mudir_arab ?? "مدير مركز العربية",
       teksKegiatanArab: event
-        ? `برنامج رودشو مركز العربية في ${event.lembagaMitra}`
-        : "برنامج رودشو مركز العربية",
+        ? event.lembagaMitra
+        : "المؤسسة الشريكة",
+      paragrafPembukaArab: DEFAULT_ROADSHOW_SYAHADAH_WORDING.paragrafPembukaArab,
+      teksPengantarKegiatanArab: DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPengantarKegiatanArab,
+      teksPeriodeArab: DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPeriodeArab,
+      doaPenutupArab: DEFAULT_ROADSHOW_SYAHADAH_WORDING.doaPenutupArab,
       ttdUrl: regularTemplate?.ttd_mudir_arabiyah_url ?? null,
     },
   });
@@ -205,6 +255,7 @@ export async function buildRoadshowCertificateData(santriId: string) {
         },
       },
       nilaiList: true,
+      nilaiHarianList: true,
     },
   });
 
@@ -221,7 +272,11 @@ export async function buildRoadshowCertificateData(santriId: string) {
       usbu: n.usbu,
       skor: n.skor,
     })),
-    santri.event.jumlahUsbu
+    santri.event.jumlahUsbu,
+    santri.nilaiHarianList.map((h) => ({
+      mapelId: h.mapelId,
+      skor: h.skor,
+    }))
   );
 
   const eventLabel = santri.event.kota
@@ -259,8 +314,17 @@ export async function buildRoadshowCertificateData(santriId: string) {
       jabatan_mudir_arab: config.jabatanMudirArab,
       nama_mudir_indo: config.namaMudirIndo,
       nama_mudir_arab: config.namaMudirArab,
-      teks_dufah_arab: config.teksKegiatanArab || `رودشو ${santri.event.lembagaMitra}`,
+      teks_dufah_arab: config.teksKegiatanArab || santri.event.lembagaMitra,
       teks_dufah_akbarnas_arab: null,
+      paragraf_pembuka_arab:
+        config.paragrafPembukaArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.paragrafPembukaArab,
+      teks_pengantar_kegiatan_arab:
+        config.teksPengantarKegiatanArab ||
+        DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPengantarKegiatanArab,
+      teks_periode_arab:
+        config.teksPeriodeArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.teksPeriodeArab,
+      doa_penutup_arab:
+        config.doaPenutupArab || DEFAULT_ROADSHOW_SYAHADAH_WORDING.doaPenutupArab,
       ttdUrl: config.ttdUrl ?? null,
       bgUrl: config.bgUrl ?? null,
     },

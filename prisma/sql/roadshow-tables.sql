@@ -231,3 +231,66 @@ CREATE TABLE IF NOT EXISTS "RoadshowSyahadahLayoutOverride" (
 CREATE UNIQUE INDEX IF NOT EXISTS "RoadshowSyahadahLayoutOverride_programId_key" ON "RoadshowSyahadahLayoutOverride"("programId");
 CREATE UNIQUE INDEX IF NOT EXISTS "RoadshowSyahadahLayoutOverride_santriId_key" ON "RoadshowSyahadahLayoutOverride"("santriId");
 CREATE INDEX IF NOT EXISTS "RoadshowSyahadahLayoutOverride_eventId_idx" ON "RoadshowSyahadahLayoutOverride"("eventId");
+
+-- Penyesuaian Tahap 2: Nilai Harian Ashfudzihni + Redaksi Syahadah Roadshow
+CREATE TABLE IF NOT EXISTS "RoadshowAshfudzihni" (
+  "id" TEXT NOT NULL,
+  "eventId" TEXT NOT NULL,
+  "santriId" TEXT NOT NULL,
+  "tanggal" TEXT NOT NULL,
+  "skor" DOUBLE PRECISION NOT NULL,
+  "catatan" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "RoadshowAshfudzihni_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "RoadshowAshfudzihni_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "RoadshowEvent"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowAshfudzihni_santriId_fkey" FOREIGN KEY ("santriId") REFERENCES "RoadshowSantri"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "RoadshowAshfudzihni_santriId_tanggal_key" ON "RoadshowAshfudzihni"("santriId", "tanggal");
+CREATE INDEX IF NOT EXISTS "RoadshowAshfudzihni_eventId_idx" ON "RoadshowAshfudzihni"("eventId");
+CREATE INDEX IF NOT EXISTS "RoadshowAshfudzihni_tanggal_idx" ON "RoadshowAshfudzihni"("tanggal");
+
+ALTER TABLE "RoadshowSyahadahConfig" ADD COLUMN IF NOT EXISTS "paragrafPembukaArab" TEXT;
+ALTER TABLE "RoadshowSyahadahConfig" ADD COLUMN IF NOT EXISTS "teksPengantarKegiatanArab" TEXT;
+ALTER TABLE "RoadshowSyahadahConfig" ADD COLUMN IF NOT EXISTS "teksPeriodeArab" TEXT;
+ALTER TABLE "RoadshowSyahadahConfig" ADD COLUMN IF NOT EXISTS "doaPenutupArab" TEXT;
+
+
+-- Penyesuaian Tahap 3: Mapel per Sesi + Nilai Harian Dinamis per Mapel (50% Harian + 50% Usbu'i)
+ALTER TABLE "RoadshowMapel" ADD COLUMN IF NOT EXISTS "hasHarian" BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS "RoadshowNilaiHarian" (
+  "id" TEXT NOT NULL,
+  "eventId" TEXT NOT NULL,
+  "santriId" TEXT NOT NULL,
+  "mapelId" TEXT NOT NULL,
+  "tanggal" TEXT NOT NULL,
+  "skor" DOUBLE PRECISION NOT NULL,
+  "catatan" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "RoadshowNilaiHarian_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "RoadshowNilaiHarian_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "RoadshowEvent"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowNilaiHarian_santriId_fkey" FOREIGN KEY ("santriId") REFERENCES "RoadshowSantri"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowNilaiHarian_mapelId_fkey" FOREIGN KEY ("mapelId") REFERENCES "RoadshowMapel"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "RoadshowNilaiHarian_santriId_mapelId_tanggal_key" ON "RoadshowNilaiHarian"("santriId", "mapelId", "tanggal");
+CREATE INDEX IF NOT EXISTS "RoadshowNilaiHarian_eventId_mapelId_tanggal_idx" ON "RoadshowNilaiHarian"("eventId", "mapelId", "tanggal");
+CREATE INDEX IF NOT EXISTS "RoadshowNilaiHarian_santriId_mapelId_idx" ON "RoadshowNilaiHarian"("santriId", "mapelId");
+
+CREATE TABLE IF NOT EXISTS "RoadshowKelasSesiMapel" (
+  "id" TEXT NOT NULL,
+  "eventId" TEXT NOT NULL,
+  "kelasId" TEXT NOT NULL,
+  "sesiId" TEXT NOT NULL,
+  "mapelId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "RoadshowKelasSesiMapel_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "RoadshowKelasSesiMapel_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "RoadshowEvent"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowKelasSesiMapel_kelasId_fkey" FOREIGN KEY ("kelasId") REFERENCES "RoadshowKelas"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowKelasSesiMapel_sesiId_fkey" FOREIGN KEY ("sesiId") REFERENCES "RoadshowSesi"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "RoadshowKelasSesiMapel_mapelId_fkey" FOREIGN KEY ("mapelId") REFERENCES "RoadshowMapel"("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "RoadshowKelasSesiMapel_kelasId_sesiId_key" ON "RoadshowKelasSesiMapel"("kelasId", "sesiId");
+CREATE INDEX IF NOT EXISTS "RoadshowKelasSesiMapel_eventId_idx" ON "RoadshowKelasSesiMapel"("eventId");

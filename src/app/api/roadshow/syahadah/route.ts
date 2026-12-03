@@ -56,6 +56,7 @@ export async function GET(req: Request) {
           },
         },
         nilaiList: true,
+        nilaiHarianList: true,
       },
     }),
   ]);
@@ -70,7 +71,8 @@ export async function GET(req: Request) {
     const computed = computeSantriMapelAverages(
       mapels,
       s.nilaiList.map((n) => ({ mapelId: n.mapelId, usbu: n.usbu, skor: n.skor })),
-      event.jumlahUsbu
+      event.jumlahUsbu,
+      s.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
     );
     return {
       id: s.id,
@@ -188,6 +190,34 @@ export async function PUT(req: Request) {
           ? {
               teksKegiatanArab: body.teksKegiatanArab
                 ? String(body.teksKegiatanArab).trim()
+                : null,
+            }
+          : {}),
+        ...(body.paragrafPembukaArab !== undefined
+          ? {
+              paragrafPembukaArab: body.paragrafPembukaArab
+                ? String(body.paragrafPembukaArab).trim()
+                : null,
+            }
+          : {}),
+        ...(body.teksPengantarKegiatanArab !== undefined
+          ? {
+              teksPengantarKegiatanArab: body.teksPengantarKegiatanArab
+                ? String(body.teksPengantarKegiatanArab).trim()
+                : null,
+            }
+          : {}),
+        ...(body.teksPeriodeArab !== undefined
+          ? {
+              teksPeriodeArab: body.teksPeriodeArab
+                ? String(body.teksPeriodeArab).trim()
+                : null,
+            }
+          : {}),
+        ...(body.doaPenutupArab !== undefined
+          ? {
+              doaPenutupArab: body.doaPenutupArab
+                ? String(body.doaPenutupArab).trim()
                 : null,
             }
           : {}),

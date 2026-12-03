@@ -1,8 +1,18 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Pencil, Trash2, Upload, Download, Search, X } from "lucide-react";
+import * as XLSX from "xlsx";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Upload,
+  Download,
+  FileSpreadsheet,
+  Search,
+  X,
+} from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 type KelasOpt = {
@@ -25,6 +35,87 @@ type SantriRow = {
   kelas: { id: string; nama: string; program: { namaIndo: string } } | null;
 };
 
+type ParsedImportItem = {
+  nama: string;
+  namaArab: string | null;
+  gender: "BANIN" | "BANAT";
+  tempatLahir: string | null;
+  tanggalLahir: string | null;
+  alamat: string | null;
+};
+
+function normalizeGender(raw: string): "BANIN" | "BANAT" {
+  const v = raw.trim().toUpperCase();
+  if (v === "BANAT" || v === "P" || v === "PEREMPUAN" || v === "PUTRI") {
+    return "BANAT";
+  }
+  return "BANIN";
+}
+
+function parseExcelRows(matrix: unknown[][]): ParsedImportItem[] {
+  const nonEmpty = matrix.filter(
+    (row) => Array.isArray(row) && row.some((c) => String(c ?? "").trim() !== "")
+  );
+  if (nonEmpty.length === 0) return [];
+
+  const firstRow = nonEmpty[0].map((c) => String(c ?? "").trim().toLowerCase());
+  const looksLikeHeader = firstRow.some(
+    (h) =>
+      h.includes("nama") ||
+      h.includes("tempat") ||
+      h.includes("tanggal") ||
+      h.includes("alamat") ||
+      h.includes("gender") ||
+      h.includes("kelamin")
+  );
+
+  let idxNama = 0;
+  let idxNamaArab = 1;
+  let idxGender = 2;
+  let idxTempat = 3;
+  let idxTanggal = 4;
+  let idxAlamat = 5;
+
+  const dataRows = looksLikeHeader ? nonEmpty.slice(1) : nonEmpty;
+
+  if (looksLikeHeader) {
+    const findIdx = (pred: (h: string) => boolean) => firstRow.findIndex(pred);
+    const fNama = findIdx(
+      (h) => (h.includes("nama") && !h.includes("arab")) || h === "santri"
+    );
+    const fNamaArab = findIdx((h) => h.includes("arab"));
+    const fGender = findIdx(
+      (h) => h.includes("gender") || h.includes("kelamin") || h === "jk" || h === "l/p"
+    );
+    const fTempat = findIdx((h) => h.includes("tempat"));
+    const fTanggal = findIdx((h) => h.includes("tanggal") || h.includes("tgl"));
+    const fAlamat = findIdx((h) => h.includes("alamat"));
+
+    if (fNama >= 0) idxNama = fNama;
+    idxNamaArab = fNamaArab;
+    idxGender = fGender;
+    idxTempat = fTempat;
+    idxTanggal = fTanggal;
+    idxAlamat = fAlamat;
+  }
+
+  const items: ParsedImportItem[] = [];
+  for (const row of dataRows) {
+    const cell = (i: number) => (i >= 0 ? String(row[i] ?? "").trim() : "");
+    const nama = cell(idxNama);
+    if (!nama) continue;
+    items.push({
+      nama,
+      namaArab: cell(idxNamaArab) || null,
+      gender: normalizeGender(cell(idxGender)),
+      tempatLahir: cell(idxTempat) || null,
+      tanggalLahir: cell(idxTanggal) || null,
+      alamat: cell(idxAlamat) || null,
+    });
+  }
+  return items;
+}
+
 export default function RoadshowSantriPage() {
   const { activeEventId, activeEvent, canEdit, refreshEvents } = useRoadshow();
   const [santriList, setSantriList] = useState<SantriRow[]>([]);
@@ -33,7 +124,7 @@ export default function RoadshowSantriPage() {
   const [search, setSearch] = useState("");
   const [filterKelas, setFilterKelas] = useState("");
 
-  // Modal Tambah/Edit
+  // Modal Tambah/Edit (Nomor Syahadah digenerate otomatis sistem)
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<SantriRow | null>(null);
   const [nama, setNama] = useState("");
@@ -43,14 +134,15 @@ export default function RoadshowSantriPage() {
   const [tempatLahir, setTempatLahir] = useState("");
   const [tanggalLahir, setTanggalLahir] = useState("");
   const [alamat, setAlamat] = useState("");
-  const [noSyahadah, setNoSyahadah] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Modal Import Massal (Paste Excel/TSV/CSV)
+  // Modal Import Excel
   const [showImport, setShowImport] = useState(false);
   const [importKelasId, setImportKelasId] = useState("");
-  const [importText, setImportText] = useState("");
+  const [importFileName, setImportFileName] = useState("");
+  const [parsedItems, setParsedItems] = useState<ParsedImportItem[]>([]);
   const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = useCallback(async () => {
     if (!activeEventId) return;
@@ -99,7 +191,6 @@ export default function RoadshowSantriPage() {
     setTempatLahir("");
     setTanggalLahir("");
     setAlamat("");
-    setNoSyahadah("");
     setShowModal(true);
   }
 
@@ -112,7 +203,6 @@ export default function RoadshowSantriPage() {
     setTempatLahir(s.tempatLahir ?? "");
     setTanggalLahir(s.tanggalLahir ?? "");
     setAlamat(s.alamat ?? "");
-    setNoSyahadah(s.noSyahadah ?? "");
     setShowModal(true);
   }
 
@@ -133,7 +223,6 @@ export default function RoadshowSantriPage() {
           tempatLahir,
           tanggalLahir,
           alamat,
-          noSyahadah,
         }),
       });
       if (!res.ok) {
@@ -161,26 +250,91 @@ export default function RoadshowSantriPage() {
     await Promise.all([loadData(), refreshEvents()]);
   }
 
+  function handleDownloadTemplate() {
+    const aoa = [
+      [
+        "Nama Lengkap",
+        "Nama Arab",
+        "Gender (BANIN/BANAT)",
+        "Tempat Lahir",
+        "Tanggal Lahir",
+        "Alamat",
+      ],
+      [
+        "Ahmad Fauzi",
+        "أحمد فوزي",
+        "BANIN",
+        "Kediri",
+        "12 Mei 2008",
+        "Jl. Raya Pare No. 10, Kediri",
+      ],
+      [
+        "Siti Aisyah",
+        "سيتي عائشة",
+        "BANAT",
+        "Malang",
+        "03 Juni 2009",
+        "Lowokwaru, Kota Malang",
+      ],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = [
+      { wch: 26 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 36 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Template Santri");
+    XLSX.writeFile(wb, "template-import-santri-roadshow.xlsx");
+    toast.success("Template Excel berhasil diunduh");
+  }
+
+  function handleExcelFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const data = new Uint8Array(ev.target?.result as ArrayBuffer);
+        const wb = XLSX.read(data, { type: "array" });
+        const firstSheetName = wb.SheetNames[0];
+        if (!firstSheetName) {
+          toast.error("File Excel kosong");
+          setParsedItems([]);
+          return;
+        }
+        const sheet = wb.Sheets[firstSheetName];
+        const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+          header: 1,
+          raw: false,
+          defval: "",
+        });
+        const items = parseExcelRows(matrix);
+        if (items.length === 0) {
+          toast.error("Tidak ada baris data santri valid pada file Excel.");
+          setParsedItems([]);
+          return;
+        }
+        setParsedItems(items);
+        toast.success(`${items.length} baris santri siap diimpor`);
+      } catch (err) {
+        console.error(err);
+        toast.error("Gagal membaca file Excel. Pastikan format .xlsx / .xls valid.");
+        setParsedItems([]);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
   async function handleBulkImport() {
-    const lines = importText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) {
-      toast.error("Tempel data santri terlebih dahulu");
+    if (parsedItems.length === 0) {
+      toast.error("Pilih file Excel terlebih dahulu");
       return;
     }
-    const items = lines.map((line) => {
-      const cols = line.includes("\t") ? line.split("\t") : line.split(",");
-      return {
-        nama: (cols[0] ?? "").trim(),
-        tempatLahir: (cols[1] ?? "").trim() || null,
-        tanggalLahir: (cols[2] ?? "").trim() || null,
-        alamat: (cols[3] ?? "").trim() || null,
-        gender:
-          (cols[4] ?? "").trim().toUpperCase() === "BANAT" ? "BANAT" : "BANIN",
-      };
-    });
 
     setImporting(true);
     try {
@@ -190,7 +344,7 @@ export default function RoadshowSantriPage() {
         body: JSON.stringify({
           eventId: activeEventId,
           kelasId: importKelasId || null,
-          items,
+          items: parsedItems,
         }),
       });
       const data = await res.json();
@@ -199,7 +353,9 @@ export default function RoadshowSantriPage() {
         return;
       }
       toast.success(`${data.createdCount} santri berhasil diimpor`);
-      setImportText("");
+      setParsedItems([]);
+      setImportFileName("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setShowImport(false);
       await Promise.all([loadData(), refreshEvents()]);
     } finally {
@@ -207,10 +363,11 @@ export default function RoadshowSantriPage() {
     }
   }
 
-  function handleExportCsv() {
+  function handleExportExcel() {
     const header = [
       "No",
       "Nama Lengkap",
+      "Nama Arab",
       "Gender",
       "Tempat Lahir",
       "Tanggal Lahir",
@@ -221,6 +378,7 @@ export default function RoadshowSantriPage() {
     const rows = filtered.map((s, idx) => [
       idx + 1,
       s.nama,
+      s.namaArab ?? "",
       s.gender,
       s.tempatLahir ?? "",
       s.tanggalLahir ?? "",
@@ -228,16 +386,22 @@ export default function RoadshowSantriPage() {
       s.kelas?.nama ?? "",
       s.kelas?.program?.namaIndo ?? "",
     ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `santri-roadshow-${activeEvent?.nama || "export"}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+    ws["!cols"] = [
+      { wch: 5 },
+      { wch: 26 },
+      { wch: 22 },
+      { wch: 10 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 34 },
+      { wch: 18 },
+      { wch: 22 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Data Santri");
+    const safeName = (activeEvent?.nama || "roadshow").replace(/[^a-zA-Z0-9-_ ]/g, "").trim();
+    XLSX.writeFile(wb, `santri-roadshow-${safeName || "export"}.xlsx`);
   }
 
   if (!activeEvent) {
@@ -256,18 +420,26 @@ export default function RoadshowSantriPage() {
             Data Santri Roadshow
           </h1>
           <p className="text-sm text-slate-500">
-            Input nama lengkap santri, tempat &amp; tanggal lahir, alamat, dan kelas
-            untuk <strong>{activeEvent.nama}</strong>.
+            Kelola data santri untuk <strong>{activeEvent.nama}</strong>. Nomor
+            syahadah digenerate otomatis oleh sistem.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={handleDownloadTemplate}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Template Excel
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            Export CSV
+            Export Excel
           </button>
           {canEdit && (
             <>
@@ -275,12 +447,14 @@ export default function RoadshowSantriPage() {
                 type="button"
                 onClick={() => {
                   setImportKelasId(filterKelas || kelasList[0]?.id || "");
+                  setParsedItems([]);
+                  setImportFileName("");
                   setShowImport(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
                 <Upload className="h-4 w-4" />
-                Import Massal
+                Import Excel
               </button>
               <button
                 type="button"
@@ -399,7 +573,7 @@ export default function RoadshowSantriPage() {
         </table>
       </div>
 
-      {/* Create/Edit Modal */}
+      {/* Create/Edit Modal (tanpa input No. Syahadah — auto-generated sistem) */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
@@ -489,35 +663,22 @@ export default function RoadshowSantriPage() {
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Kelas
-                  </label>
-                  <select
-                    value={kelasId}
-                    onChange={(e) => setKelasId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">— Belum Masuk Kelas —</option>
-                    {kelasList.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {k.nama} ({k.program.namaIndo})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    No. Syahadah (opsional)
-                  </label>
-                  <input
-                    value={noSyahadah}
-                    onChange={(e) => setNoSyahadah(e.target.value)}
-                    placeholder="mis. RS-001/MA/2026"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Kelas
+                </label>
+                <select
+                  value={kelasId}
+                  onChange={(e) => setKelasId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">— Belum Masuk Kelas —</option>
+                  {kelasList.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama} ({k.program.namaIndo})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -540,14 +701,19 @@ export default function RoadshowSantriPage() {
         </div>
       )}
 
-      {/* Bulk Import Modal */}
+      {/* Excel Import Modal */}
       {showImport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-base font-extrabold text-slate-900">
-                Import Massal Santri (Salin dari Excel / CSV)
-              </h3>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Import Santri dari Excel (.xlsx)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Nomor syahadah akan digenerate otomatis oleh sistem.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowImport(false)}
@@ -556,14 +722,24 @@ export default function RoadshowSantriPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="text-xs text-slate-600">
-              Tempel langsung baris dari Excel (dipisah Tab) atau CSV (dipisah koma)
-              dengan urutan kolom:
-              <br />
-              <code className="font-bold text-emerald-700">
-                Nama Lengkap, Tempat Lahir, Tanggal Lahir, Alamat, BANIN/BANAT
-              </code>
-            </p>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+              <div className="text-xs text-emerald-900">
+                <div className="font-bold">Belum punya format Excel?</div>
+                <div className="text-emerald-800/80">
+                  Kolom: Nama Lengkap, Nama Arab, Gender (BANIN/BANAT), Tempat Lahir, Tanggal Lahir, Alamat.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadTemplate}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer shrink-0"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Unduh Template (.xlsx)
+              </button>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Masukkan ke Kelas (opsional)
@@ -581,14 +757,89 @@ export default function RoadshowSantriPage() {
                 ))}
               </select>
             </div>
-            <textarea
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              rows={8}
-              placeholder={"Ahmad Fauzi, Kediri, 12 Mei 2008, Pare Kediri, BANIN\nSiti Aisyah, Malang, 03 Juni 2009, Lowokwaru Malang, BANAT"}
-              className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs"
-            />
-            <div className="flex justify-end gap-2">
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Pilih File Excel (.xlsx / .xls)
+              </label>
+              <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center hover:border-emerald-400 hover:bg-emerald-50/30 transition cursor-pointer">
+                <Upload className="h-7 w-7 text-slate-400 mb-2" />
+                <span className="text-xs font-bold text-slate-700">
+                  {importFileName ? importFileName : "Klik untuk pilih file Excel (.xlsx / .xls)"}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-0.5">
+                  Mendukung format .xlsx, .xls, dan .csv
+                </span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleExcelFileChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {parsedItems.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700">
+                    Pratinjau Data ({parsedItems.length} santri terbaca)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setParsedItems([]);
+                      setImportFileName("");
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Hapus file
+                  </button>
+                </div>
+                <div className="max-h-56 overflow-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600">
+                      <tr>
+                        <th className="px-2.5 py-2 font-bold">No</th>
+                        <th className="px-2.5 py-2 font-bold">Nama Lengkap</th>
+                        <th className="px-2.5 py-2 font-bold">Gender</th>
+                        <th className="px-2.5 py-2 font-bold">TTL</th>
+                        <th className="px-2.5 py-2 font-bold">Alamat</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {parsedItems.slice(0, 20).map((item, idx) => (
+                        <tr key={idx}>
+                          <td className="px-2.5 py-1.5 text-slate-400">{idx + 1}</td>
+                          <td className="px-2.5 py-1.5 font-semibold text-slate-900">
+                            {item.nama}
+                            {item.namaArab ? (
+                              <span className="ml-1 text-slate-400">({item.namaArab})</span>
+                            ) : null}
+                          </td>
+                          <td className="px-2.5 py-1.5">{item.gender}</td>
+                          <td className="px-2.5 py-1.5 text-slate-600">
+                            {[item.tempatLahir, item.tanggalLahir].filter(Boolean).join(", ") || "-"}
+                          </td>
+                          <td className="px-2.5 py-1.5 text-slate-600 truncate max-w-[180px]">
+                            {item.alamat || "-"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {parsedItems.length > 20 && (
+                    <div className="bg-slate-50 px-3 py-1.5 text-center text-[11px] text-slate-500">
+                      ... dan {parsedItems.length - 20} baris lainnya
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowImport(false)}
@@ -598,11 +849,13 @@ export default function RoadshowSantriPage() {
               </button>
               <button
                 type="button"
-                disabled={importing}
+                disabled={importing || parsedItems.length === 0}
                 onClick={() => void handleBulkImport()}
                 className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
               >
-                {importing ? "Mengimpor..." : "Import Sekarang"}
+                {importing
+                  ? "Mengimpor..."
+                  : `Import ${parsedItems.length > 0 ? `${parsedItems.length} ` : ""}Santri`}
               </button>
             </div>
           </div>

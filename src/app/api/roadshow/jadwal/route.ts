@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getRoadshowSession, HARI_ROADSHOW } from "@/lib/roadshow";
+import {
+  getRoadshowSession,
+  HARI_ROADSHOW,
+  ROADSHOW_ANY_PERMISSIONS,
+} from "@/lib/roadshow";
 
 export async function GET(req: Request) {
   const auth = await getRoadshowSession();
@@ -15,7 +19,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "eventId wajib diisi." }, { status: 400 });
   }
 
-  const [pengajarList, jadwalList, sesiList, kelasList, siakadUsers] = await Promise.all([
+  const [
+    pengajarList,
+    jadwalList,
+    sesiList,
+    kelasList,
+    sesiMapelList,
+    rawUsers,
+    roadshowRolePerms,
+  ] = await Promise.all([
     prisma.roadshowPengajar.findMany({
       where: { eventId },
       orderBy: { nama: "asc" },
@@ -28,7 +40,11 @@ export async function GET(req: Request) {
         mapel: true,
         pengajar: true,
       },
-      orderBy: [{ hari: "asc" }, { sesi: { nomorSesi: "asc" } }, { pengajar: { nama: "asc" } }],
+      orderBy: [
+        { hari: "asc" },
+        { sesi: { nomorSesi: "asc" } },
+        { pengajar: { nama: "asc" } },
+      ],
     }),
     prisma.roadshowSesi.findMany({
       where: { eventId },
@@ -43,17 +59,77 @@ export async function GET(req: Request) {
         },
       },
     }),
+    prisma.roadshowKelasSesiMapel.findMany({
+      where: { eventId, ...(kelasId ? { kelasId } : {}) },
+      include: { mapel: { select: { id: true, namaIndo: true } } },
+    }),
     prisma.user.findMany({
-      select: { id: true, name: true, username: true, role: true },
-      orderBy: { name: "asc" },
+      where: { isActive: true },
+      select: {
+        id: true,
+        nama: true,
+        username: true,
+        role: true,
+        noHp: true,
+        userPermissions: {
+          select: { permission: true, jenis: true },
+        },
+      },
+      orderBy: { nama: "asc" },
+    }),
+    prisma.rolePermission.findMany({
+      where: { permission: { in: [...ROADSHOW_ANY_PERMISSIONS] } },
+      select: { role: true, permission: true },
     }),
   ]);
+
+  const roleRoadshowPermsMap = new Map<string, Set<string>>();
+  for (const rp of roadshowRolePerms) {
+    let s = roleRoadshowPermsMap.get(rp.role);
+    if (!s) {
+      s = new Set<string>();
+      roleRoadshowPermsMap.set(rp.role, s);
+    }
+    s.add(rp.permission);
+  }
+
+  const roadshowPermSet = new Set<string>(ROADSHOW_ANY_PERMISSIONS);
+
+  const siakadUsers = rawUsers
+    .map((u) => {
+      let hasRoadshowAccess = u.role === "ADMIN";
+      if (!hasRoadshowAccess) {
+        const eff = new Set(roleRoadshowPermsMap.get(u.role) ?? []);
+        for (const up of u.userPermissions) {
+          if (!roadshowPermSet.has(up.permission)) continue;
+          if (up.jenis === "DENY") eff.delete(up.permission);
+          else if (up.jenis === "GRANT") eff.add(up.permission);
+        }
+        hasRoadshowAccess = eff.size > 0;
+      }
+      return {
+        id: u.id,
+        nama: u.nama,
+        name: u.nama,
+        username: u.username,
+        role: u.role,
+        noHp: u.noHp ?? null,
+        hasRoadshowAccess,
+      };
+    })
+    .sort((a, b) => {
+      if (a.hasRoadshowAccess !== b.hasRoadshowAccess) {
+        return a.hasRoadshowAccess ? -1 : 1;
+      }
+      return a.nama.localeCompare(b.nama, "id");
+    });
 
   return NextResponse.json({
     pengajarList,
     jadwalList,
     sesiList,
     kelasList,
+    sesiMapelList,
     siakadUsers,
   });
 }
@@ -66,7 +142,36 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const kind = body.kind as "pengajar" | "jadwal" | "set_cell";
+    const kind = body.kind as "pengajar" | "jadwal" | "set_cell" | "set_sesi_mapel";
+
+    // Atur Mapel di level Sesi (berlaku untuk semua hari pada kelas & sesi tersebut)
+    if (kind === "set_sesi_mapel") {
+      const eventId = String(body.eventId ?? "");
+      const kelasId = String(body.kelasId ?? "");
+      const sesiId = String(body.sesiId ?? "");
+      const mapelId = body.mapelId ? String(body.mapelId) : null;
+
+      if (!eventId || !kelasId || !sesiId) {
+        return NextResponse.json(
+          { error: "eventId, kelasId, dan sesiId wajib diisi." },
+          { status: 400 }
+        );
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.roadshowKelasSesiMapel.upsert({
+          where: { kelasId_sesiId: { kelasId, sesiId } },
+          update: { mapelId },
+          create: { eventId, kelasId, sesiId, mapelId },
+        });
+        await tx.roadshowJadwal.updateMany({
+          where: { kelasId, sesiId },
+          data: { mapelId },
+        });
+      });
+
+      return NextResponse.json({ ok: true });
+    }
 
     if (kind === "pengajar") {
       const eventId = String(body.eventId ?? "");
@@ -117,13 +222,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ jadwal });
     }
 
-    // Set multiple pengajar + mapel for a single (kelasId, hari, sesiId) cell at once
+    // Set multiple pengajar for a single (kelasId, hari, sesiId) cell or all days
     if (kind === "set_cell") {
       const eventId = String(body.eventId ?? "");
       const kelasId = String(body.kelasId ?? "");
       const hari = String(body.hari ?? "").toUpperCase();
       const sesiId = String(body.sesiId ?? "");
-      const mapelId = body.mapelId ? String(body.mapelId) : null;
+      const applyAllDays = Boolean(body.applyAllDays);
       const pengajarIds = Array.isArray(body.pengajarIds)
         ? (body.pengajarIds as string[]).filter(Boolean)
         : [];
@@ -132,7 +237,7 @@ export async function POST(req: Request) {
         !eventId ||
         !kelasId ||
         !sesiId ||
-        !(HARI_ROADSHOW as readonly string[]).includes(hari)
+        (!applyAllDays && !(HARI_ROADSHOW as readonly string[]).includes(hari))
       ) {
         return NextResponse.json(
           { error: "Data sel jadwal tidak valid." },
@@ -140,20 +245,31 @@ export async function POST(req: Request) {
         );
       }
 
+      const sesiMapel = await prisma.roadshowKelasSesiMapel.findUnique({
+        where: { kelasId_sesiId: { kelasId, sesiId } },
+        select: { mapelId: true },
+      });
+      const resolvedMapelId =
+        sesiMapel?.mapelId ?? (body.mapelId ? String(body.mapelId) : null);
+      const targetDays = applyAllDays ? [...HARI_ROADSHOW] : [hari];
+
       await prisma.$transaction(async (tx) => {
         await tx.roadshowJadwal.deleteMany({
-          where: { kelasId, hari, sesiId },
+          where: { kelasId, sesiId, hari: { in: targetDays } },
         });
         if (pengajarIds.length > 0) {
-          await tx.roadshowJadwal.createMany({
-            data: pengajarIds.map((pid) => ({
+          const rows = targetDays.flatMap((d) =>
+            pengajarIds.map((pid) => ({
               eventId,
               kelasId,
-              hari,
+              hari: d,
               sesiId,
-              mapelId,
+              mapelId: resolvedMapelId,
               pengajarId: pid,
-            })),
+            }))
+          );
+          await tx.roadshowJadwal.createMany({
+            data: rows,
             skipDuplicates: true,
           });
         }

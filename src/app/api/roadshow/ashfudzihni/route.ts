@@ -1,0 +1,185 @@
+import { NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { getRoadshowSession } from "@/lib/roadshow";
+
+function getTodayWib(): string {
+  const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = nowWib.getUTCFullYear();
+  const m = String(nowWib.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(nowWib.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function buildDateRange(start: Date | null, end: Date | null): string[] {
+  if (!start) return [];
+  const dates: string[] = [];
+  const startUtc = new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())
+  );
+  const endUtc = end
+    ? new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()))
+    : startUtc;
+
+  const cursor = new Date(startUtc.getTime());
+  const maxDays = 45;
+  while (cursor.getTime() <= endUtc.getTime() && dates.length < maxDays) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export async function GET(req: Request) {
+  const auth = await getRoadshowSession(["roadshow", "roadshow_edit", "roadshow_nilai"]);
+  if (!auth) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const eventId = searchParams.get("eventId");
+  const kelasId = searchParams.get("kelasId") || undefined;
+
+  if (!eventId) {
+    return NextResponse.json({ error: "eventId wajib diisi." }, { status: 400 });
+  }
+
+  const event = await prisma.roadshowEvent.findUnique({
+    where: { id: eventId },
+    select: { id: true, nama: true, tanggalMulai: true, tanggalSelesai: true },
+  });
+  if (!event) {
+    return NextResponse.json({ error: "Kegiatan tidak ditemukan." }, { status: 404 });
+  }
+
+  const [kelasList, santriList] = await Promise.all([
+    prisma.roadshowKelas.findMany({
+      where: { eventId },
+      orderBy: { nama: "asc" },
+      include: { program: { select: { id: true, namaIndo: true } } },
+    }),
+    prisma.roadshowSantri.findMany({
+      where: { eventId, ...(kelasId ? { kelasId } : {}) },
+      orderBy: { nama: "asc" },
+      include: {
+        kelas: { include: { program: { select: { id: true, namaIndo: true } } } },
+        ashfudzihniList: { orderBy: { tanggal: "asc" } },
+      },
+    }),
+  ]);
+
+  const dateSet = new Set<string>(
+    buildDateRange(event.tanggalMulai, event.tanggalSelesai)
+  );
+  for (const s of santriList) {
+    for (const a of s.ashfudzihniList) {
+      if (a.tanggal) dateSet.add(a.tanggal);
+    }
+  }
+  if (dateSet.size === 0) {
+    dateSet.add(getTodayWib());
+  }
+
+  const dates = Array.from(dateSet).sort();
+
+  const rows = santriList.map((s) => {
+    const scores: Record<string, number> = {};
+    const vals: number[] = [];
+    for (const a of s.ashfudzihniList) {
+      scores[a.tanggal] = a.skor;
+      if (Number.isFinite(a.skor)) vals.push(a.skor);
+    }
+    const average =
+      vals.length > 0
+        ? Math.round((vals.reduce((acc, v) => acc + v, 0) / vals.length) * 100) / 100
+        : null;
+    return {
+      santriId: s.id,
+      nama: s.nama,
+      gender: s.gender,
+      kelasId: s.kelasId,
+      kelasNama: s.kelas?.nama ?? "-",
+      programNama: s.kelas?.program?.namaIndo ?? "-",
+      scores,
+      filledDays: vals.length,
+      average,
+    };
+  });
+
+  return NextResponse.json({
+    event: {
+      id: event.id,
+      nama: event.nama,
+      tanggalMulai: event.tanggalMulai ? event.tanggalMulai.toISOString().slice(0, 10) : null,
+      tanggalSelesai: event.tanggalSelesai ? event.tanggalSelesai.toISOString().slice(0, 10) : null,
+    },
+    kelasList,
+    dates,
+    rows,
+  });
+}
+
+export async function POST(req: Request) {
+  const auth = await getRoadshowSession(["roadshow_edit", "roadshow_nilai"]);
+  if (!auth) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const eventId = String(body.eventId ?? "");
+    const entries = Array.isArray(body.entries)
+      ? (body.entries as Array<{
+          santriId: string;
+          tanggal: string;
+          skor: number | null | "";
+        }>)
+      : [];
+
+    if (!eventId) {
+      return NextResponse.json({ error: "eventId wajib diisi." }, { status: 400 });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (const e of entries) {
+        if (!e.santriId || !e.tanggal) continue;
+        const tanggal = String(e.tanggal).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) continue;
+
+        if (e.skor === null || e.skor === "" || e.skor === undefined) {
+          await tx.roadshowAshfudzihni.deleteMany({
+            where: { santriId: e.santriId, tanggal },
+          });
+          continue;
+        }
+
+        const num = Number(e.skor);
+        if (!Number.isFinite(num)) continue;
+        const clamped = Math.max(0, Math.min(100, Math.round(num * 100) / 100));
+
+        await tx.roadshowAshfudzihni.upsert({
+          where: {
+            santriId_tanggal: {
+              santriId: e.santriId,
+              tanggal,
+            },
+          },
+          update: { skor: clamped },
+          create: {
+            eventId,
+            santriId: e.santriId,
+            tanggal,
+            skor: clamped,
+          },
+        });
+      }
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Save roadshow ashfudzihni error:", error);
+    return NextResponse.json(
+      { error: "Gagal menyimpan nilai Ashfudzihni." },
+      { status: 500 }
+    );
+  }
+}

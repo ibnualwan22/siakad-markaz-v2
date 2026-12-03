@@ -5,7 +5,13 @@ import toast from "react-hot-toast";
 import { Plus, Trash2, BookOpen, Users, Layers } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
-type MapelItem = { id: string; namaIndo: string; namaArab: string; urutan: number };
+type MapelItem = {
+  id: string;
+  namaIndo: string;
+  namaArab: string;
+  urutan: number;
+  hasHarian: boolean;
+};
 type KelasItem = {
   id: string;
   nama: string;
@@ -33,7 +39,9 @@ export default function RoadshowProgramPage() {
   const [progKkm, setProgKkm] = useState("60");
 
   // Form Mapel per program
-  const [mapelDraft, setMapelDraft] = useState<Record<string, { indo: string; arab: string }>>({});
+  const [mapelDraft, setMapelDraft] = useState<
+    Record<string, { indo: string; arab: string; hasHarian: boolean }>
+  >({});
   // Form Kelas per program
   const [kelasDraft, setKelasDraft] = useState<Record<string, { nama: string; wali: string }>>({});
 
@@ -106,6 +114,7 @@ export default function RoadshowProgramPage() {
         programId,
         namaIndo: d.indo,
         namaArab: d.arab || d.indo,
+        hasHarian: Boolean(d.hasHarian),
       }),
     });
     if (!res.ok) {
@@ -113,7 +122,32 @@ export default function RoadshowProgramPage() {
       return;
     }
     toast.success("Mapel ditambahkan");
-    setMapelDraft((prev) => ({ ...prev, [programId]: { indo: "", arab: "" } }));
+    setMapelDraft((prev) => ({
+      ...prev,
+      [programId]: { indo: "", arab: "", hasHarian: false },
+    }));
+    await loadData();
+  }
+
+  async function toggleMapelHarian(m: MapelItem) {
+    const res = await fetch("/api/roadshow/programs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "mapel",
+        id: m.id,
+        hasHarian: !m.hasHarian,
+      }),
+    });
+    if (!res.ok) {
+      toast.error("Gagal mengubah mode nilai harian");
+      return;
+    }
+    toast.success(
+      !m.hasHarian
+        ? `"${m.namaIndo}" diaktifkan untuk Nilai Harian (50% Harian + 50% Usbu'i)`
+        : `Nilai Harian untuk "${m.namaIndo}" dinonaktifkan`
+    );
     await loadData();
   }
 
@@ -218,7 +252,7 @@ export default function RoadshowProgramPage() {
       ) : (
         <div className="space-y-5">
           {programs.map((prog) => {
-            const md = mapelDraft[prog.id] ?? { indo: "", arab: "" };
+            const md = mapelDraft[prog.id] ?? { indo: "", arab: "", hasHarian: false };
             const kd = kelasDraft[prog.id] ?? { nama: "", wali: "" };
             return (
               <div
@@ -276,51 +310,87 @@ export default function RoadshowProgramPage() {
                                 ({m.namaArab})
                               </span>
                             </div>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() => void deleteItem("mapel", m.id, m.namaIndo)}
-                                className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {canEdit ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleMapelHarian(m)}
+                                  title="Aktifkan/nonaktifkan Nilai Harian (akumulasi 50% Harian + 50% Usbu'i)"
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border transition cursor-pointer ${
+                                    m.hasHarian
+                                      ? "bg-indigo-100 border-indigo-300 text-indigo-800 hover:bg-indigo-200"
+                                      : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {m.hasHarian ? "✓ Harian 50:50" : "+ Nilai Harian"}
+                                </button>
+                              ) : m.hasHarian ? (
+                                <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                                  Harian 50:50
+                                </span>
+                              ) : null}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteItem("mapel", m.id, m.namaIndo)}
+                                  className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
                     )}
                     {canEdit && (
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
-                        <input
-                          value={md.indo}
-                          onChange={(e) =>
-                            setMapelDraft((p) => ({
-                              ...p,
-                              [prog.id]: { ...md, indo: e.target.value },
-                            }))
-                          }
-                          placeholder="Mapel Indo (mis. Nahwu)"
-                          className="sm:col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          value={md.arab}
-                          onChange={(e) =>
-                            setMapelDraft((p) => ({
-                              ...p,
-                              [prog.id]: { ...md, arab: e.target.value },
-                            }))
-                          }
-                          placeholder="Mapel Arab (mis. النحو)"
-                          dir="rtl"
-                          className="sm:col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-right"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void addMapel(prog.id)}
-                          className="sm:col-span-2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
-                        >
-                          + Mapel
-                        </button>
+                      <div className="space-y-2 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                          <input
+                            value={md.indo}
+                            onChange={(e) =>
+                              setMapelDraft((p) => ({
+                                ...p,
+                                [prog.id]: { ...md, indo: e.target.value },
+                              }))
+                            }
+                            placeholder="Mapel Indo (mis. Ashfudzihni)"
+                            className="sm:col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            value={md.arab}
+                            onChange={(e) =>
+                              setMapelDraft((p) => ({
+                                ...p,
+                                [prog.id]: { ...md, arab: e.target.value },
+                              }))
+                            }
+                            placeholder="Mapel Arab (mis. عصف ذهني)"
+                            dir="rtl"
+                            className="sm:col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-right"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void addMapel(prog.id)}
+                            className="sm:col-span-2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                          >
+                            + Mapel
+                          </button>
+                        </div>
+                        <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-indigo-800 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={md.hasHarian}
+                            onChange={(e) =>
+                              setMapelDraft((p) => ({
+                                ...p,
+                                [prog.id]: { ...md, hasHarian: e.target.checked },
+                              }))
+                            }
+                            className="h-3.5 w-3.5 accent-indigo-600"
+                          />
+                          <span>Aktifkan Nilai Harian (akumulasi 50% Harian + 50% Usbu&apos;i)</span>
+                        </label>
                       </div>
                     )}
                   </div>

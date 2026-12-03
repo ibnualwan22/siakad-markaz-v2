@@ -30,6 +30,10 @@ type SyahadahDocumentProps = {
       nama_mudir_arab: string;
       teks_dufah_akbarnas_arab?: string | null;
       teks_dufah_arab?: string | null;
+      paragraf_pembuka_arab?: string | null;
+      teks_pengantar_kegiatan_arab?: string | null;
+      teks_periode_arab?: string | null;
+      doa_penutup_arab?: string | null;
       ttdUrl?: string | null;
       bgUrl?: string | null;
     };
@@ -350,9 +354,20 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             }}
           >
             <p dir="rtl" style={{ textAlign: "center", marginLeft: "100px", marginTop: "27px" }}>
-              بعد الوصية بتقوى الله واتباع سنة رسول الله، قرر مركز العربية بباري كديري إندونيسيا،
-              <br />
-              منح شهادة الاستكمال للطالب/الطالبة :
+              {data.template.paragraf_pembuka_arab ? (
+                data.template.paragraf_pembuka_arab.split(/\r?\n/).map((line, i, arr) => (
+                  <React.Fragment key={i}>
+                    {line}
+                    {i < arr.length - 1 && <br />}
+                  </React.Fragment>
+                ))
+              ) : (
+                <>
+                  بعد الوصية بتقوى الله واتباع سنة رسول الله، قرر مركز العربية بباري كديري إندونيسيا،
+                  <br />
+                  منح شهادة الاستكمال للطالب/الطالبة :
+                </>
+              )}
             </p>
           </div>
 
@@ -380,7 +395,7 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             />
           </div>
 
-          {/* Teks Duf'ah */}
+          {/* Teks Duf'ah / Kegiatan */}
           <p
             {...elProps("teksDufah", editorMode, selectedElement, onSelectElement, "Teks Duf'ah")}
             style={{
@@ -393,15 +408,26 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
               position: "relative",
             }}
           >
-            وذلك لإكماله/لإكمالها الدراسات والامتحانات التي أقيمت
-            {data.program?.nama_indo?.toLowerCase().includes("akbarnas") && data.template.teks_dufah_akbarnas_arab ? (
+            {data.template.teks_pengantar_kegiatan_arab ? (
               <>
-                <br />
-                في <strong style={{ color: "#8B1A1A" }}>{data.template.teks_dufah_akbarnas_arab}</strong>
+                {data.template.teks_pengantar_kegiatan_arab}{" "}
+                <strong style={{ color: "#8B1A1A" }}>
+                  {data.template.teks_dufah_arab || data.dufahNamaArab || ""}
+                </strong>
               </>
             ) : (
               <>
-                {" "}في <strong style={{ color: "#8B1A1A" }}>{data.template.teks_dufah_arab ? data.template.teks_dufah_arab : (data.dufahNamaArab ? data.dufahNamaArab : translateDufahToArabic(data.masterSantri.dufahNama).replace("الدفعة ", ""))}</strong>
+                وذلك لإكماله/لإكمالها الدراسات والامتحانات التي أقيمت
+                {data.program?.nama_indo?.toLowerCase().includes("akbarnas") && data.template.teks_dufah_akbarnas_arab ? (
+                  <>
+                    <br />
+                    في <strong style={{ color: "#8B1A1A" }}>{data.template.teks_dufah_akbarnas_arab}</strong>
+                  </>
+                ) : (
+                  <>
+                    {" "}في <strong style={{ color: "#8B1A1A" }}>{data.template.teks_dufah_arab ? data.template.teks_dufah_arab : (data.dufahNamaArab ? data.dufahNamaArab : translateDufahToArabic(data.masterSantri.dufahNama).replace("الدفعة ", ""))}</strong>
+                  </>
+                )}
               </>
             )}
           </p>
@@ -435,7 +461,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
               position: "relative",
             }}
           >
-            <span style={{ color: "#1a0e00" }}>التي تقام خلال فترات </span>
+            <span style={{ color: "#1a0e00" }}>
+              {data.template.teks_periode_arab ? `${data.template.teks_periode_arab} ` : "التي تقام خلال فترات "}
+            </span>
             <strong style={{ color: "#8B1A1A" }}>{tanggalMulai}</strong>
             <span style={{ color: "#8B1A1A" }}> إلى </span>
             <strong style={{ color: "#8B1A1A" }}>{tanggalSampai}</strong>
@@ -490,7 +518,7 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
               position: "relative",
             }}
           >
-            نسأل الله أن يوفقه/يوفقها لخدمة الإسلام والعلم
+            {data.template.doa_penutup_arab || "نسأل الله أن يوفقه/يوفقها لخدمة الإسلام والعلم"}
           </p>
 
           {/* Signature Area - Each element separate */}

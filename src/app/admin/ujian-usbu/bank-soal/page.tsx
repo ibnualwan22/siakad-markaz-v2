@@ -255,7 +255,7 @@ export default function BankSoalPage() {
   const fetchQuotaContext = useCallback(async () => {
     if (!selectedProgram) {
       setMapelRegulasiRules([]);
-      setMapelAssignedByUsbu({ 1: [], 2: [] });
+      setMapelAssignedByUsbu({ 1: [], 2: [], 3: [] });
       setOver100BadgeCount(0);
       return;
     }
@@ -264,6 +264,7 @@ export default function BankSoalPage() {
       const reqs: Promise<Response>[] = [
         fetch(`/api/admin/ujian-usbu/ringkasan?programId=${selectedProgram}&usbuKe=1&bulanKe=${bParam}`),
         fetch(`/api/admin/ujian-usbu/ringkasan?programId=${selectedProgram}&usbuKe=2&bulanKe=${bParam}`),
+        fetch(`/api/admin/ujian-usbu/ringkasan?programId=${selectedProgram}&usbuKe=3&bulanKe=${bParam}`),
       ];
       if (selectedMapel) {
         reqs.push(
@@ -273,20 +274,23 @@ export default function BankSoalPage() {
       const responses = await Promise.all(reqs);
       const r1 = responses[0].ok ? await responses[0].json() : null;
       const r2 = responses[1].ok ? await responses[1].json() : null;
-      const regRes = responses[2] && responses[2].ok ? await responses[2].json() : null;
+      const r3 = responses[2].ok ? await responses[2].json() : null;
+      const regRes = responses[3] && responses[3].ok ? await responses[3].json() : null;
 
-      setOver100BadgeCount((r1?.mapelOver100Count || 0) + (r2?.mapelOver100Count || 0));
+      setOver100BadgeCount((r1?.mapelOver100Count || 0) + (r2?.mapelOver100Count || 0) + (r3?.mapelOver100Count || 0));
 
       if (selectedMapel) {
         const m1 = r1?.mapels?.find((m: { mapelId: string; soals?: AssignedSoalLite[] }) => m.mapelId === selectedMapel);
         const m2 = r2?.mapels?.find((m: { mapelId: string; soals?: AssignedSoalLite[] }) => m.mapelId === selectedMapel);
+        const m3 = r3?.mapels?.find((m: { mapelId: string; soals?: AssignedSoalLite[] }) => m.mapelId === selectedMapel);
         setMapelAssignedByUsbu({
           1: m1?.soals || [],
           2: m2?.soals || [],
+          3: m3?.soals || [],
         });
         setMapelRegulasiRules(regRes?.rules || []);
       } else {
-        setMapelAssignedByUsbu({ 1: [], 2: [] });
+        setMapelAssignedByUsbu({ 1: [], 2: [], 3: [] });
         setMapelRegulasiRules([]);
       }
     } catch {
@@ -753,7 +757,7 @@ export default function BankSoalPage() {
       const resJson = await res.json();
       if (!res.ok) throw new Error(resJson.error || "Gagal mengubah assignment soal");
 
-      // Terapkan auto-bobot dari regulasi Usbu' 1 & 2 jika ada
+      // Terapkan auto-bobot dari regulasi Usbu' 1, 2 & 3 jika ada
       if (isChecked && Array.isArray(resJson.autoBobotApplied) && resJson.autoBobotApplied.length > 0) {
         const applied = resJson.autoBobotApplied.find((a: { id: string; bobot: number }) => a.id === soalId);
         if (applied) {
@@ -899,7 +903,7 @@ export default function BankSoalPage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold font-display" style={{ color: "var(--color-text)" }}>Bank Soal CBT Usbu&apos;</h1>
-          <p className="text-sm mt-1" style={{ color: "var(--color-text-subtle)" }}>Kelola bank soal per Bab, panduan regulasi Usbu&apos; 1 &amp; 2, dan pencetangan soal ujian</p>
+          <p className="text-sm mt-1" style={{ color: "var(--color-text-subtle)" }}>Kelola bank soal per Bab, panduan regulasi Usbu&apos; 1, 2 &amp; 3, dan pencetangan soal ujian</p>
         </div>
 
         {/* View Mode Switcher */}
@@ -1019,7 +1023,7 @@ export default function BankSoalPage() {
         />
       )}
 
-      {/* Panduan Regulasi Live Usbu' 1 & 2 */}
+      {/* Panduan Regulasi Live Usbu' 1, 2 & 3 */}
       {selectedProgram && selectedMapel && (
         <RegulasiStickyBar
           programId={selectedProgram}
@@ -1545,7 +1549,7 @@ export default function BankSoalPage() {
                           return u === Number(activeUsbuTab);
                         })).map(u => {
                           const isAssigned = !!soal.usbuAssignments?.some((ua: { usbuKe: number }) => ua.usbuKe === u);
-                          const shouldCheckQuota = !isAssigned && (u === 1 || u === 2);
+                          const shouldCheckQuota = !isAssigned && (u === 1 || u === 2 || u === 3);
                           const quotaCheck = shouldCheckQuota
                             ? checkQuotaForCandidate(
                                 mapelRegulasiRules,
@@ -1559,7 +1563,7 @@ export default function BankSoalPage() {
                           return (
                             <label
                               key={u}
-                              title={isLocked ? quotaCheck.reason : (u === 1 || u === 2 ? `Centang untuk masukkan ke Usbu' ${u} (bobot otomatis ikut panduan)` : `Centang untuk masukkan ke Usbu' ${u}`)}
+                              title={isLocked ? quotaCheck.reason : (u === 1 || u === 2 || u === 3 ? `Centang untuk masukkan ke Usbu' ${u} (bobot otomatis ikut panduan)` : `Centang untuk masukkan ke Usbu' ${u}`)}
                               className={`flex items-center gap-1.5 text-sm font-bold transition-all px-2.5 py-1 rounded-lg border ${
                                 isAssigned
                                   ? 'bg-emerald-50 border-emerald-300 text-emerald-700 cursor-pointer'

@@ -1,4 +1,4 @@
-// Regulasi / Panduan Pencetangan Soal Usbu' 1 & 2 (sesuai PDF Panduan Wali Kelas)
+// Regulasi / Panduan Pencetangan Soal Usbu' 1, 2 & 3 (sesuai PDF Panduan Wali Kelas + panduan Usbu' 3)
 
 export const TIPE_SOAL_LABELS: Record<string, string> = {
   PG: "Pilihan Ganda",
@@ -199,7 +199,7 @@ export function evaluateMapelRegulasi(
 }
 
 /**
- * Mengecek apakah sebuah soal masih boleh dicentang ke Usbu' tertentu (1 atau 2).
+ * Mengecek apakah sebuah soal masih boleh dicentang ke Usbu' tertentu (1, 2, atau 3).
  * Jika kuota jenis soal tersebut di regulasi sudah penuh atau bobot total sudah >= 100,
  * mengembalikan allowed: false agar tombol centang di UI menjadi abu-abu (disabled).
  */
@@ -209,8 +209,8 @@ export function checkQuotaForCandidate(
   candidate: { tipeSoal: string; bobot: number },
   usbuKe: number,
 ): { allowed: boolean; reason?: string; suggestedBobot?: number } {
-  // Usbu' 3 belum dikunci regulasi (menyusul)
-  if (usbuKe !== 1 && usbuKe !== 2) {
+  // Usbu' di luar 1-3 belum dikunci regulasi (menyusul)
+  if (usbuKe !== 1 && usbuKe !== 2 && usbuKe !== 3) {
     return { allowed: true };
   }
 
@@ -596,6 +596,190 @@ export const PDF_REGULASI_BLUEPRINT: BlueprintEntry[] = [
       bulanKe: 1,
       qisms: [
         { urutanQism: 1, tipeSoal: "ESSAY_PANJANG", targetJumlah: 5, targetBobot: 20, catatan: "Melanjutkan nadzam Imriti" },
+      ],
+    },
+  ]),
+];
+
+// =========================================================================
+// BLUEPRINT REGULASI USBU' 3 — panduan user 2026-12-04 (semua PG, nilai maks 100/mapel)
+// usbuBerlaku = "3" untuk semua entri di bawah ini.
+// Pemetaan nama: "Qawaid" I'dad Awal = mapel Tarakib; "Jurumiyah" = mapel Nahwu (Ula);
+// "Imriti" = mapel Nahwu (Wustho); "Sharaf" Takhasus = Sharf, Ula/Wustho = Shorof.
+// =========================================================================
+export const USBU3_REGULASI_BLUEPRINT: BlueprintEntry[] = [
+  // 1. SHIFR
+  {
+    programMatch: ["Shifr"],
+    mapelMatch: ["Anashir Al-Lughah", "Anashir Lughah"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Shifr"],
+    mapelMatch: ["Qiraah"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+
+  // 2. IDAD AWAL
+  {
+    programMatch: ["I'dad Awal", "Idad Awal"],
+    mapelMatch: ["Tarakib", "Qawaid"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 100, targetBobot: 1, catatan: null },
+    ],
+  },
+
+  // 3. IDAD TSANI
+  {
+    programMatch: ["I'dad Tsani", "Idad Tsani"],
+    mapelMatch: ["Qawaid"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["I'dad Tsani", "Idad Tsani"],
+    mapelMatch: ["Kitabah"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+
+  // 4. SYARQI AWWAL
+  {
+    programMatch: ["Syarqi Awwal", "Syarqi Awal"],
+    mapelMatch: ["Qawaid"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Syarqi Awwal", "Syarqi Awal"],
+    mapelMatch: ["Qiraah"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+    ],
+  },
+
+  // 5. ATIQAH
+  {
+    programMatch: ["Atiqah"],
+    mapelMatch: ["Qawaid"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 100, targetBobot: 1, catatan: null },
+    ],
+  },
+
+  // 6. TAKHASUS AWAL
+  {
+    programMatch: ["Takhasus Awal", "Takhassus Awal"],
+    mapelMatch: ["Nahwu"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Takhasus Awal", "Takhassus Awal"],
+    mapelMatch: ["Sharf", "Sharaf", "Shorof"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Takhasus Awal", "Takhassus Awal"],
+    mapelMatch: ["I'lal"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+
+  // 7. TAKHASUS TSANI
+  {
+    programMatch: ["Takhasus Tsani", "Takhassus Tsani"],
+    mapelMatch: ["Nahwu"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Takhasus Tsani", "Takhassus Tsani"],
+    mapelMatch: ["Sharf", "Sharaf", "Shorof"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+  {
+    programMatch: ["Takhasus Tsani", "Takhassus Tsani"],
+    mapelMatch: ["I'rab"],
+    bulanKe: 1,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 40, targetBobot: 2.5, catatan: null },
+    ],
+  },
+
+  // 8. AKBARNAS (bulan 1 & 2)
+  ...[1, 2].map((bulan): BlueprintEntry => ({
+    programMatch: ["Akbarnas"],
+    mapelMatch: ["Tarakib Tathbiqiyah", "Tarakib Tathbiqi"],
+    bulanKe: bulan,
+    qisms: [
+      { urutanQism: 1, tipeSoal: "PG", targetJumlah: 100, targetBobot: 1, catatan: null },
+    ],
+  })),
+
+  // 9. ULA 1 & ULA 2
+  ...["Ula 1", "Ula 2"].flatMap((prog): BlueprintEntry[] => [
+    {
+      programMatch: [prog],
+      mapelMatch: ["Nahwu", "Qawaid"],
+      bulanKe: 1,
+      qisms: [
+        { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: "Qawaid (Jurumiyah)" },
+      ],
+    },
+    {
+      programMatch: [prog],
+      mapelMatch: ["Shorof", "Sharf", "Amtsilah Tasrifiyah"],
+      bulanKe: 1,
+      qisms: [
+        { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
+      ],
+    },
+  ]),
+
+  // 10. WUSTHO 1 & WUSTHO 2
+  ...["Wustho 1", "Wustho 2"].flatMap((prog): BlueprintEntry[] => [
+    {
+      programMatch: [prog],
+      mapelMatch: ["Nahwu", "Qawaid"],
+      bulanKe: 1,
+      qisms: [
+        { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: "Qawaid (Imriti)" },
+      ],
+    },
+    {
+      programMatch: [prog],
+      mapelMatch: ["Shorof", "Sharf", "Amtsilah Tasrifiyah"],
+      bulanKe: 1,
+      qisms: [
+        { urutanQism: 1, tipeSoal: "PG", targetJumlah: 50, targetBobot: 2, catatan: null },
       ],
     },
   ]),

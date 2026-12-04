@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
       .map((pm) => {
         const m = pm.mapel;
         const rules = (regByMapel.get(m.id) || []).filter((r) => {
-          if (usbuKe !== 1 && usbuKe !== 2) return false;
+          if (usbuKe !== 1 && usbuKe !== 2 && usbuKe !== 3) return false;
           const allowed = (r.usbuBerlaku || "1,2")
             .split(",")
             .map((x) => Number(x.trim()));

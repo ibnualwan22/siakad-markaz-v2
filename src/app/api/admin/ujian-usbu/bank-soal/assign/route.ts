@@ -56,8 +56,8 @@ export async function POST(req: Request) {
 
     const autoBobotUpdates: { id: string; bobot: number }[] = [];
 
-    // Validasi kuota & auto-bobot regulasi untuk Usbu' 1 & 2
-    if ((usbuFormat === 1 || usbuFormat === 2) && !force) {
+    // Validasi kuota & auto-bobot regulasi untuk Usbu' 1, 2 & 3
+    if ((usbuFormat === 1 || usbuFormat === 2 || usbuFormat === 3) && !force) {
       const { akbarnasBulan } = await getActiveAkbarnasBulan();
 
       // Kelompokkan kandidat berdasarkan (programId, mapelId, effBulan)

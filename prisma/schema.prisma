@@ -1121,7 +1121,7 @@ model RegulasiSoalUsbu {
   program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
   mapel   Mapel   @relation(fields: [mapelId], references: [id], onDelete: Cascade)
 
-  @@unique([programId, mapelId, bulanKe, urutanQism])
+  @@unique([programId, mapelId, bulanKe, urutanQism, usbuBerlaku])
   @@index([programId, mapelId, bulanKe])
 }
 

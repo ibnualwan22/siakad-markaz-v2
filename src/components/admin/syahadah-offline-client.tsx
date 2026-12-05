@@ -11,6 +11,7 @@ import {
   offlineLembagaKey,
   offlineMusyarokahProgramKey,
   offlineProgramKey,
+  type HufadzSyahadahType,
 } from "@/lib/syahadah-offline";
 import {
   LEMBAGA_LIST,
@@ -53,6 +54,7 @@ export default function SyahadahOfflineClient({
 }) {
   const [mainTab, setMainTab] = useState<"kelas" | "non-kelas">(initialMainTab);
   const [lembaga, setLembaga] = useState<LembagaId>("ARABIYAH");
+  const [hufadzType, setHufadzType] = useState<HufadzSyahadahType>("program");
   const [variant, setVariant] = useState<DesignVariant>("lulus");
   const [scope, setScope] = useState<LayoutScope>("global");
 
@@ -73,11 +75,13 @@ export default function SyahadahOfflineClient({
   }, [lembagaPrograms, programId]);
 
   const isMusyarokah = variant === "musyarokah";
-  const isHufadz = lembaga === "HUFADZ";
+  const effectiveHufadzType: HufadzSyahadahType =
+    lembaga === "HUFADZ" ? hufadzType : "program";
+  const isHufadzTahfidz = lembaga === "HUFADZ" && effectiveHufadzType === "tahfidz";
 
-  // 1 Background per lembaga per varian (Lulus sendiri, Musyarokah sendiri)
-  const lembagaKey = offlineLembagaKey(lembaga, isMusyarokah);
-  const lembagaBaseKey = offlineLembagaKey(lembaga, false);
+  // 1 Background per lembaga per varian (khusus Hufadz terpisah Program vs Tahfidz)
+  const lembagaKey = offlineLembagaKey(lembaga, isMusyarokah, effectiveHufadzType);
+  const lembagaBaseKey = offlineLembagaKey(lembaga, false, effectiveHufadzType);
 
   const [lembagaBgUrl, setLembagaBgUrl] = useState<string | null>(null);
   const [uploadingBg, setUploadingBg] = useState(false);
@@ -143,29 +147,36 @@ export default function SyahadahOfflineClient({
       ? lembagaKey
       : activeProgram
         ? isMusyarokah
-          ? offlineMusyarokahProgramKey(activeProgram.nama_indo)
-          : offlineProgramKey(activeProgram.nama_indo)
+          ? offlineMusyarokahProgramKey(activeProgram.nama_indo, effectiveHufadzType)
+          : offlineProgramKey(activeProgram.nama_indo, effectiveHufadzType)
         : lembagaKey;
 
   const copyBaseKey =
     scope === "global"
       ? lembagaBaseKey
       : activeProgram
-        ? offlineProgramKey(activeProgram.nama_indo)
+        ? offlineProgramKey(activeProgram.nama_indo, effectiveHufadzType)
         : lembagaBaseKey;
+
+  const hufadzTypeBadge =
+    lembaga === "HUFADZ"
+      ? isHufadzTahfidz
+        ? " · Tahfidz"
+        : " · Program"
+      : "";
 
   const activeLabel =
     scope === "global"
-      ? `Global ${lembagaLabel(lembaga)} (${isMusyarokah ? "Musyarokah" : "Lulus"})`
-      : `${activeProgram?.nama_indo || "-"} (${isMusyarokah ? "Musyarokah" : "Lulus"})`;
+      ? `Global ${lembagaLabel(lembaga)}${hufadzTypeBadge} (${isMusyarokah ? "Musyarokah" : "Lulus"})`
+      : `${activeProgram?.nama_indo || "-"}${hufadzTypeBadge} (${isMusyarokah ? "Musyarokah" : "Lulus"})`;
 
   const slotCount =
     scope === "global"
-      ? isHufadz
+      ? isHufadzTahfidz
         ? 4
         : 12
       : activeProgram
-        ? isHufadz
+        ? isHufadzTahfidz
           ? 4
           : (activeProgram.mapelList ?? []).filter(
               (m) => m.tampil_di_syahadah !== false,
@@ -266,6 +277,55 @@ export default function SyahadahOfflineClient({
           })}
         </div>
 
+        {/* Sub-jenis khusus Markaz Hufadz: Syahadah Program vs Syahadah Tahfidz */}
+        {lembaga === "HUFADZ" && (
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mr-1">
+              Jenis Syahadah Hufadz:
+            </span>
+            <button
+              type="button"
+              onClick={() => setHufadzType("program")}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold border transition ${
+                hufadzType === "program"
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              <span>📘 Syahadah Program</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  hufadzType === "program"
+                    ? "bg-white/20 text-white"
+                    : "bg-indigo-100 text-indigo-700"
+                }`}
+              >
+                Input Nilai Kelas
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHufadzType("tahfidz")}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold border transition ${
+                hufadzType === "tahfidz"
+                  ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              <span>📖 Syahadah Tahfidz</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  hufadzType === "tahfidz"
+                    ? "bg-white/20 text-white"
+                    : "bg-teal-100 text-teal-700"
+                }`}
+              >
+                Munaqosah · 4 Kriteria + Juz
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Varian Tabs: Lulus vs Musyarokah */}
         <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
           <button
@@ -285,7 +345,7 @@ export default function SyahadahOfflineClient({
                   : "bg-slate-200 text-slate-600"
               }`}
             >
-              Kertas Pre-Printed
+              Dengan Nilai
             </span>
           </button>
 
@@ -306,7 +366,7 @@ export default function SyahadahOfflineClient({
                   : "bg-amber-100 text-amber-800"
               }`}
             >
-              Kertas Polos · Tanpa Nilai
+              Tanpa Nilai
             </span>
           </button>
         </div>
@@ -322,7 +382,8 @@ export default function SyahadahOfflineClient({
           <div>
             <h3 className="font-bold text-base">
               2. Background {isMusyarokah ? "Musyarokah" : "Lulus"} —{" "}
-              {lembagaLabel(lembaga)} (F4 {OFFLINE_STAGE_W_MM} ×{" "}
+              {lembagaLabel(lembaga)}
+              {hufadzTypeBadge} (F4 {OFFLINE_STAGE_W_MM} ×{" "}
               {OFFLINE_STAGE_H_MM} mm)
             </h3>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
@@ -440,7 +501,7 @@ export default function SyahadahOfflineClient({
         canEdit
         slotCount={slotCount}
         isMusyarokah={isMusyarokah}
-        isHufadz={isHufadz}
+        isHufadz={isHufadzTahfidz}
         isGlobalLembaga={scope === "global"}
         lembagaName={lembagaLabel(lembaga)}
         sharedBackgroundUrl={lembagaBgUrl}

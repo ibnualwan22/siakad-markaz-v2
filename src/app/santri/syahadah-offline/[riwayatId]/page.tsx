@@ -13,13 +13,16 @@ export const dynamic = "force-dynamic";
  */
 export default async function SantriSyahadahOfflinePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ riwayatId: string }>;
+  searchParams: Promise<{ jenis?: string }>;
 }) {
   const session = await getSantriSession();
   if (!session) notFound();
 
-  const { riwayatId } = await params;
+  const [{ riwayatId }, sp] = await Promise.all([params, searchParams]);
+  const hufadzType = sp.jenis === "tahfidz" ? "tahfidz" : "program";
 
   const riwayat = await prisma.riwayatSantri.findUnique({
     where: { id: riwayatId },
@@ -28,7 +31,7 @@ export default async function SantriSyahadahOfflinePage({
   // Kepemilikan: hanya riwayat milik santri yang login.
   if (!riwayat || riwayat.santriId !== session.santriId) notFound();
 
-  const data = await getOfflinePrintData(riwayatId);
+  const data = await getOfflinePrintData(riwayatId, { hufadzType });
   if (!data) notFound();
 
   return (

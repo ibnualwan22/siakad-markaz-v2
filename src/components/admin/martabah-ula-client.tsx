@@ -10,6 +10,10 @@ type MartabahUlaRow = {
   programNama: string;
   programId: string;
   average: number;
+  nilaiAkumulatif?: number;
+  munaqosahNilai?: number | null;
+  nilaiGabunganHufadz?: number | null;
+  canMartabahUlaHufadz?: boolean;
   averagePredikat: { indo: string; arab: string };
   statusKelulusan: string;
   isAktif: boolean;
@@ -19,8 +23,15 @@ type MartabahUlaRow = {
   programKategori?: string;
 };
 
-function computeMartabahUla(rows: MartabahUlaRow[]) {
-  const completed = rows.filter((s) => s.canViewIjazah && s.statusKelulusan !== "TIDAK_LULUS");
+function computeMartabahUla(rows: MartabahUlaRow[], isHufadzMode = false) {
+  const completed = rows.filter((s) =>
+    isHufadzMode
+      ? Boolean(s.canMartabahUlaHufadz) && (s.nilaiGabunganHufadz ?? 0) > 0
+      : s.canViewIjazah && s.statusKelulusan !== "TIDAK_LULUS",
+  );
+
+  const scoreOf = (s: MartabahUlaRow) =>
+    isHufadzMode ? (s.nilaiGabunganHufadz ?? 0) : s.average;
 
   const byProgram = new Map<string, MartabahUlaRow[]>();
   for (const santri of completed) {
@@ -32,7 +43,7 @@ function computeMartabahUla(rows: MartabahUlaRow[]) {
 
   const topStudents: MartabahUlaRow[] = [];
   for (const [, students] of byProgram.entries()) {
-    students.sort((a, b) => b.average - a.average);
+    students.sort((a, b) => scoreOf(b) - scoreOf(a));
     if (students.length > 0) {
       topStudents.push(students[0]);
     }
@@ -42,7 +53,10 @@ function computeMartabahUla(rows: MartabahUlaRow[]) {
 
   let globalTopId: string | null = null;
   if (sorted.length > 0) {
-    const highest = sorted.reduce((best, curr) => curr.average > best.average ? curr : best, sorted[0]);
+    const highest = sorted.reduce(
+      (best, curr) => (scoreOf(curr) > scoreOf(best) ? curr : best),
+      sorted[0],
+    );
     globalTopId = highest.id;
   }
 
@@ -53,10 +67,12 @@ function MartabahUlaTable({
   list,
   globalTopId,
   emptyMessage,
+  isHufadz = false,
 }: {
   list: MartabahUlaRow[];
   globalTopId: string | null;
   emptyMessage: string;
+  isHufadz?: boolean;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -65,7 +81,9 @@ function MartabahUlaTable({
           <tr>
             <th className="px-6 py-4 font-semibold rounded-tl-2xl">Program</th>
             <th className="px-6 py-4 font-semibold">Nama Santri</th>
-            <th className="px-6 py-4 font-semibold text-center">Rata-rata</th>
+            <th className="px-6 py-4 font-semibold text-center">
+              {isHufadz ? "Gabungan (50:50)" : "Rata-rata"}
+            </th>
             <th className="px-6 py-4 font-semibold text-center">Predikat</th>
             <th className="px-6 py-4 font-semibold text-right rounded-tr-2xl">Aksi</th>
           </tr>
@@ -124,8 +142,14 @@ function MartabahUlaTable({
                   </td>
                   <td className="px-6 py-4 text-center">
                     <span className={`font-black text-lg ${isGlobalTop ? "text-amber-700" : "text-[var(--color-text)]"}`}>
-                      {santri.average.toFixed(2)}
+                      {(isHufadz ? (santri.nilaiGabunganHufadz ?? 0) : santri.average).toFixed(2)}
                     </span>
+                    {isHufadz && (
+                      <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+                        Program: {santri.average.toFixed(2)} · Munaqosah:{" "}
+                        {(santri.munaqosahNilai ?? 0).toFixed(2)}
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-center">
                     <div className="flex flex-col items-center gap-1">
@@ -154,18 +178,40 @@ function MartabahUlaTable({
                       >
                         Cetak Penghargaan
                       </Link>
-                      <Link
-                        href={`/admin/martabah-ula/${santri.id}/cetak-cac`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 border border-orange-200 px-4 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 hover:border-orange-300 shadow-sm"
-                      >
-                        Cetak CAC
-                      </Link>
-                      <Link
-                        href={`/cetak/${santri.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-4 py-2 text-xs font-semibold text-[var(--color-info)] transition hover:bg-blue-100"
-                      >
-                        Lihat Syahadah
-                      </Link>
+                      {!isHufadz && (
+                        <Link
+                          href={`/admin/martabah-ula/${santri.id}/cetak-cac`}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 border border-orange-200 px-4 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 hover:border-orange-300 shadow-sm"
+                        >
+                          Cetak CAC
+                        </Link>
+                      )}
+                      {isHufadz ? (
+                        <>
+                          <Link
+                            href={`/cetak-offline/${santri.id}?jenis=program`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-[var(--color-info)] transition hover:bg-blue-100"
+                          >
+                            Syahadah Program
+                          </Link>
+                          <Link
+                            href={`/cetak-offline/${santri.id}?jenis=tahfidz`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-700 transition hover:bg-teal-100"
+                          >
+                            Syahadah Tahfidz
+                          </Link>
+                        </>
+                      ) : (
+                        <Link
+                          href={`/cetak-offline/${santri.id}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-4 py-2 text-xs font-semibold text-[var(--color-info)] transition hover:bg-blue-100"
+                        >
+                          Lihat Syahadah
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -183,15 +229,36 @@ export function MartabahUlaClient({
 }: {
   santriRows: MartabahUlaRow[];
 }) {
-  const { regulerRows, turatsRows, usbuainRows } = useMemo(() => {
-    const reguler = santriRows.filter((s) => (s.programKategori ?? "REGULER") !== "TURATS" && (s.programKategori ?? "REGULER") !== "USBUAIN");
-    const turats = santriRows.filter((s) => (s.programKategori ?? "REGULER") === "TURATS");
-    const usbuain = santriRows.filter((s) => (s.programKategori ?? "REGULER") === "USBUAIN");
-    return { regulerRows: reguler, turatsRows: turats, usbuainRows: usbuain };
+  const { regulerRows, turatsRows, hufadzRows, usbuainRows } = useMemo(() => {
+    const reguler = santriRows.filter(
+      (s) =>
+        (s.programKategori ?? "REGULER") !== "TURATS" &&
+        (s.programKategori ?? "REGULER") !== "USBUAIN" &&
+        (s.programKategori ?? "REGULER") !== "HUFADZ",
+    );
+    const turats = santriRows.filter(
+      (s) => (s.programKategori ?? "REGULER") === "TURATS",
+    );
+    const hufadz = santriRows.filter(
+      (s) => (s.programKategori ?? "REGULER") === "HUFADZ",
+    );
+    const usbuain = santriRows.filter(
+      (s) => (s.programKategori ?? "REGULER") === "USBUAIN",
+    );
+    return {
+      regulerRows: reguler,
+      turatsRows: turats,
+      hufadzRows: hufadz,
+      usbuainRows: usbuain,
+    };
   }, [santriRows]);
 
   const regulerData = useMemo(() => computeMartabahUla(regulerRows), [regulerRows]);
   const turatsData = useMemo(() => computeMartabahUla(turatsRows), [turatsRows]);
+  const hufadzData = useMemo(
+    () => computeMartabahUla(hufadzRows, true),
+    [hufadzRows],
+  );
   const usbuainData = useMemo(() => computeMartabahUla(usbuainRows), [usbuainRows]);
 
   return (
@@ -223,6 +290,22 @@ export function MartabahUlaClient({
           list={turatsData.martabahUlaList}
           globalTopId={turatsData.globalTopId}
           emptyMessage="Belum ada santri peraih Martabah Ula di program Turats."
+        />
+      </div>
+
+      {/* Markaz Hufadz Section */}
+      <div className="neu-card-white p-6">
+        <div className="mb-6 flex flex-col gap-2">
+          <h2 className="text-2xl font-bold text-[var(--color-text)]">Peraih Martabah Ula — Markaz Hufadz</h2>
+          <p className="text-sm text-[var(--color-text-muted)] max-w-2xl">
+            Daftar santri Markaz Hufadz dengan nilai gabungan tertinggi (50% Nilai Program + 50% Nilai Munaqosah, wajib lulus keduanya) per level program. Penghargaan memakai desain Turats dengan nama &amp; TTD Mudir Hufadz (tanpa CAC).
+          </p>
+        </div>
+        <MartabahUlaTable
+          list={hufadzData.martabahUlaList}
+          globalTopId={hufadzData.globalTopId}
+          emptyMessage="Belum ada santri peraih Martabah Ula di Markaz Hufadz (pastikan nilai program & munaqosah keduanya lulus)."
+          isHufadz
         />
       </div>
 

@@ -30,6 +30,7 @@ import {
   formatTanggalInggrisDariIndo,
   nonKelasItemOverrideKey,
   normalizeNonKelasPositions,
+  resolveCacMustawaPredikat,
   type NonKelasFieldCfg,
 } from "@/lib/syahadah-non-kelas";
 
@@ -146,13 +147,19 @@ function buildTemplatePayload(programKey: string, tpl: any) {
   return buildTemplatePayloadWithOverride(programKey, tpl).template;
 }
 
-/** Hitung pemenang Martabah Ula (1 santri terbaik per program di cohort aktif). */
+/** Hitung pemenang Martabah Ula (1 santri terbaik per program di cohort aktif).
+ *  - Non-Hufadz: tertinggi berdasarkan nilai program (`average`).
+ *  - Markaz Hufadz: wajib LULUS Program & LULUS Munaqosah, tertinggi berdasarkan
+ *    nilai gabungan 50:50 (`nilaiGabunganHufadz`). */
 async function getMartabahTopSantri() {
   const allRows = await getDashboardSantriRows();
-  const completed = allRows.filter(
-    (s: any) =>
-      s.isAktif && s.canViewIjazah && s.statusKelulusan !== "TIDAK_LULUS",
-  );
+  const completed = allRows.filter((s: any) => {
+    if (!s.isAktif) return false;
+    if (s.programKategori === "HUFADZ") {
+      return Boolean(s.canMartabahUlaHufadz) && (s.nilaiGabunganHufadz ?? 0) > 0;
+    }
+    return s.canViewIjazah && s.statusKelulusan !== "TIDAK_LULUS";
+  });
   const byProgram = new Map<string, any[]>();
   for (const s of completed) {
     const pid = s.programId ?? "unknown";
@@ -161,7 +168,11 @@ async function getMartabahTopSantri() {
   }
   const tops: any[] = [];
   for (const list of byProgram.values()) {
-    list.sort((a: any, b: any) => b.average - a.average);
+    list.sort((a: any, b: any) => {
+      const sa = a.programKategori === "HUFADZ" ? (a.nilaiGabunganHufadz ?? 0) : a.average;
+      const sb = b.programKategori === "HUFADZ" ? (b.nilaiGabunganHufadz ?? 0) : b.average;
+      return sb - sa;
+    });
     if (list.length > 0) tops.push(list[0]);
   }
   tops.sort((a: any, b: any) =>
@@ -265,12 +276,18 @@ export async function getNonKelasCatalog(): Promise<NonKelasCatalogItem[]> {
   }
 
   const martabahArabiyahCount = martabahTops.filter(
-    (s: any) => s.programKategori !== "TURATS",
+    (s: any) =>
+      s.programKategori !== "TURATS" && s.programKategori !== "HUFADZ",
   ).length;
+  // Penghargaan Martabah Ula Hufadz memakai desain Turats (dengan nama & TTD Mudir Hufadz)
   const martabahTuratsCount = martabahTops.filter(
-    (s: any) => s.programKategori === "TURATS",
+    (s: any) =>
+      s.programKategori === "TURATS" || s.programKategori === "HUFADZ",
   ).length;
-  const cacCount = martabahTops.length;
+  // Markaz Hufadz tidak mendapatkan Sertifikat CAC
+  const cacCount = martabahTops.filter(
+    (s: any) => s.programKategori !== "HUFADZ",
+  ).length;
 
   const dufahLabel = activeDufah || "Periode Aktif";
 
@@ -410,6 +427,7 @@ export async function getNonKelasDummyData(
       nama: "Ahmad Ibnu Alwan",
       texts: {
         nama: "AHMAD IBNU ALWAN",
+        predikatMustawa: "BI MUSTAWA\nTAHYI'AH LUGHAWIYAH",
         tglCetak: `Issued in Pare\n${tglEn}`,
       },
       qrUrl: `${baseUrl}/cac/preview`,
@@ -632,6 +650,7 @@ export async function getNonKelasSinglePrintData(
         singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
         texts: {
           nama: (cert.masterSantri?.nama || "-").toUpperCase(),
+          predikatMustawa: resolveCacMustawaPredikat(cert.program.nama_indo),
           tglCetak: `Issued in Pare\n${formatTanggalInggrisDariIndo(syahadahTpl.tgl_cetak_indo)}`,
         },
         qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
@@ -642,7 +661,8 @@ export async function getNonKelasSinglePrintData(
     }
 
     if (programKey === NON_KELAS_KEY_MARTABAH_TURATS) {
-      const itemId = `martabah-turats-${cert.riwayatSantri.id}`;
+      const isHufadzAward = (cert.program as any)?.kategori === "HUFADZ";
+      const itemId = `${isHufadzAward ? "martabah-hufadz" : "martabah-turats"}-${cert.riwayatSantri.id}`;
       const itemOverride = await prisma.templateCetak.findUnique({
         where: { programKey: nonKelasItemOverrideKey(itemId) },
       });
@@ -651,32 +671,45 @@ export async function getNonKelasSinglePrintData(
         tpl,
         itemOverride,
       );
-      const mudirTurats = resolveMudirForLembaga(syahadahTpl as any, "TURATS");
-      const namaMudirTuratsIndo =
-        (syahadahTpl as any).nama_mudir_turats || "Ustadz Abdul Wahhab, M.Pd.";
-      const jabatanMudirTurats =
-        (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";
+      const mudir = resolveMudirForLembaga(
+        syahadahTpl as any,
+        isHufadzAward ? "HUFADZ" : "TURATS",
+      );
+      const namaMudirIndo = isHufadzAward
+        ? (syahadahTpl as any).nama_mudir_hufadz_indo ||
+          (syahadahTpl as any).nama_mudir_hufadz_arab ||
+          "Direktur Markaz Hufadz"
+        : (syahadahTpl as any).nama_mudir_turats ||
+          "Ustadz Abdul Wahhab, M.Pd.";
+      const jabatanMudir = isHufadzAward
+        ? "Direktur Markaz Hufadz"
+        : (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";
       return {
         id: itemId,
         programKey,
         group: "Penghargaan",
-        jenisLabel: "Martabah Ula — Markaz Turats",
+        jenisLabel: isHufadzAward
+          ? "Martabah Ula — Markaz Hufadz"
+          : "Martabah Ula — Markaz Turats",
         nama: cert.masterSantri?.nama || "-",
         subtitle: cert.program.nama_indo,
         singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
         texts: {
-          pembuka:
-            "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
+          pembuka: isHufadzAward
+            ? "Markaz Hufadz memberikan penghargaan kepada mahasiswa berprestasi:"
+            : "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
           nama: cert.masterSantri?.nama || "-",
           keterangan: `sebagai Peringkat Satu dengan Predikat Istimewa pada program ${cert.program.nama_indo}`,
           beasiswa:
             "sehingga berhak menerima beasiswa untuk program selanjutnya senilai Rp.425.000\n(masa berlaku 6 bulan sejak sertifikat ini diterbitkan).",
           tglCetak: `Diterbitkan di Pare, ${syahadahTpl.tgl_cetak_indo}`,
-          jabatanMudir: jabatanMudirTurats,
-          namaMudir: namaMudirTuratsIndo,
+          jabatanMudir,
+          namaMudir: namaMudirIndo,
         },
-        signatureUrl: mudirTurats.signatureUrl,
-        stampUrl: "/images/stempel-turats.png",
+        signatureUrl: mudir.signatureUrl,
+        stampUrl: isHufadzAward
+          ? "/images/stamp.png"
+          : "/images/stempel-turats.png",
         template: resolvedTpl.template,
         baseTemplate: resolvedTpl.baseTemplate,
         hasCustomLayout: resolvedTpl.hasCustomLayout,
@@ -944,10 +977,11 @@ export async function getNonKelasBulkPrintData(
       )
     ).filter((c): c is NonNullable<typeof c> => c !== null);
 
-    // 5. CAC (pra-assign serial sekuensial!)
+    // 5. CAC (Markaz Hufadz tidak mendapatkan CAC)
     if (includeCac) {
       const baseTplRow = tplMap.get(NON_KELAS_KEY_CAC);
       for (const cert of certs) {
+        if ((cert.program as any)?.kategori === "HUFADZ") continue;
         const itemId = `cac-${cert.riwayatSantri.id}`;
         const resolvedTpl = buildTemplatePayloadWithOverride(
           NON_KELAS_KEY_CAC,
@@ -969,6 +1003,7 @@ export async function getNonKelasBulkPrintData(
           singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
           texts: {
             nama: (cert.masterSantri?.nama || "-").toUpperCase(),
+            predikatMustawa: resolveCacMustawaPredikat(cert.program.nama_indo),
             tglCetak: `Issued in Pare\n${formatTanggalInggrisDariIndo(syahadahTpl.tgl_cetak_indo)}`,
           },
           qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
@@ -984,7 +1019,8 @@ export async function getNonKelasBulkPrintData(
       const baseTplRow = tplMap.get(NON_KELAS_KEY_MARTABAH_ARABIYAH);
       const mudirArab = resolveMudirForLembaga(syahadahTpl as any, "ARABIYAH");
       for (const cert of certs) {
-        if ((cert.program as any)?.kategori === "TURATS") continue;
+        const kat = (cert.program as any)?.kategori;
+        if (kat === "TURATS" || kat === "HUFADZ") continue;
         const itemId = `martabah-arab-${cert.riwayatSantri.id}`;
         const resolvedTpl = buildTemplatePayloadWithOverride(
           NON_KELAS_KEY_MARTABAH_ARABIYAH,
@@ -1016,17 +1052,24 @@ export async function getNonKelasBulkPrintData(
       }
     }
 
-    // 6b. Martabah Ula — Turats
+    // 6b. Martabah Ula — Turats & Markaz Hufadz (memakai desain Turats; Hufadz pakai TTD & nama Mudir Hufadz)
     if (includeMartabahTurats) {
       const baseTplRow = tplMap.get(NON_KELAS_KEY_MARTABAH_TURATS);
       const mudirTurats = resolveMudirForLembaga(syahadahTpl as any, "TURATS");
+      const mudirHufadz = resolveMudirForLembaga(syahadahTpl as any, "HUFADZ");
       const namaMudirTuratsIndo =
         (syahadahTpl as any).nama_mudir_turats || "Ustadz Abdul Wahhab, M.Pd.";
       const jabatanMudirTurats =
         (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";
+      const namaMudirHufadzIndo =
+        (syahadahTpl as any).nama_mudir_hufadz_indo ||
+        (syahadahTpl as any).nama_mudir_hufadz_arab ||
+        "Direktur Markaz Hufadz";
       for (const cert of certs) {
-        if ((cert.program as any)?.kategori !== "TURATS") continue;
-        const itemId = `martabah-turats-${cert.riwayatSantri.id}`;
+        const kat = (cert.program as any)?.kategori;
+        if (kat !== "TURATS" && kat !== "HUFADZ") continue;
+        const isHufadzAward = kat === "HUFADZ";
+        const itemId = `${isHufadzAward ? "martabah-hufadz" : "martabah-turats"}-${cert.riwayatSantri.id}`;
         const resolvedTpl = buildTemplatePayloadWithOverride(
           NON_KELAS_KEY_MARTABAH_TURATS,
           baseTplRow,
@@ -1036,23 +1079,32 @@ export async function getNonKelasBulkPrintData(
           id: itemId,
           programKey: NON_KELAS_KEY_MARTABAH_TURATS,
           group: "Penghargaan",
-          jenisLabel: "Martabah Ula — Markaz Turats",
+          jenisLabel: isHufadzAward
+            ? "Martabah Ula — Markaz Hufadz"
+            : "Martabah Ula — Markaz Turats",
           nama: cert.masterSantri?.nama || "-",
           subtitle: cert.program.nama_indo,
           singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak`,
           texts: {
-            pembuka:
-              "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
+            pembuka: isHufadzAward
+              ? "Markaz Hufadz memberikan penghargaan kepada mahasiswa berprestasi:"
+              : "Markaz Turats memberikan penghargaan kepada mahasiswa berprestasi:",
             nama: cert.masterSantri?.nama || "-",
             keterangan: `sebagai Peringkat Satu dengan Predikat Istimewa pada program ${cert.program.nama_indo}`,
             beasiswa:
               "sehingga berhak menerima beasiswa untuk program selanjutnya senilai Rp.425.000\n(masa berlaku 6 bulan sejak sertifikat ini diterbitkan).",
             tglCetak: `Diterbitkan di Pare, ${syahadahTpl.tgl_cetak_indo}`,
-            jabatanMudir: jabatanMudirTurats,
-            namaMudir: namaMudirTuratsIndo,
+            jabatanMudir: isHufadzAward
+              ? "Direktur Markaz Hufadz"
+              : jabatanMudirTurats,
+            namaMudir: isHufadzAward ? namaMudirHufadzIndo : namaMudirTuratsIndo,
           },
-          signatureUrl: mudirTurats.signatureUrl,
-          stampUrl: "/images/stempel-turats.png",
+          signatureUrl: isHufadzAward
+            ? mudirHufadz.signatureUrl
+            : mudirTurats.signatureUrl,
+          stampUrl: isHufadzAward
+            ? "/images/stamp.png"
+            : "/images/stempel-turats.png",
           template: resolvedTpl.template,
           baseTemplate: resolvedTpl.baseTemplate,
           hasCustomLayout: resolvedTpl.hasCustomLayout,

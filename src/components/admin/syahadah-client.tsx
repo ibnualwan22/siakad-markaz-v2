@@ -22,6 +22,11 @@ type DashboardSantri = {
   kelasId: string | null;
   statusKelulusan: StatusKelulusan;
   nilaiAkumulatif: number;
+  munaqosahNilai?: number | null;
+  munaqosahStatus?: StatusKelulusan;
+  canPrintTahfidz?: boolean;
+  nilaiGabunganHufadz?: number | null;
+  rankingScore?: number;
   isBulanPertamaAkbarnas: boolean;
   isTasmi: boolean;
   canPrintSyahadah: boolean;
@@ -92,10 +97,16 @@ export function SyahadahClient({
     const musyarokah = scoped.filter(
       (s) => s.canPrintSyahadah && s.statusKelulusan === "MUSYAROKAH",
     ).length;
+    const hufadzTahfidz = santriRows.filter(
+      (s) =>
+        lembagaFromProgramKategori(s.programKategori) === "HUFADZ" &&
+        Boolean(s.canPrintTahfidz),
+    ).length;
     return {
       lulus,
       musyarokah,
       siapCetak: lulus + musyarokah,
+      hufadzTahfidz,
       total: scoped.length,
     };
   }, [santriRows, globalLembaga]);
@@ -200,12 +211,24 @@ export function SyahadahClient({
       (s) => s.statusKelulusan === "TIDAK_LULUS" && !s.canPrintMcSyahadah,
     ).length;
     const siapCetak = lulus + musyarokah;
+    const siapCetakTahfidz = filteredSantri.filter(
+      (s) =>
+        lembagaFromProgramKategori(s.programKategori) === "HUFADZ" &&
+        Boolean(s.canPrintTahfidz),
+    ).length;
+    const isCurrentHufadzClass =
+      filteredSantri.length > 0 &&
+      filteredSantri.every(
+        (s) => lembagaFromProgramKategori(s.programKategori) === "HUFADZ",
+      );
     const totalTasmi = filteredSantri.filter((s) => s.isTasmi).length;
     return {
       lulus,
       musyarokah,
       tidakLulus,
       siapCetak,
+      siapCetakTahfidz,
+      isCurrentHufadzClass,
       totalTasmi,
       total: filteredSantri.length,
     };
@@ -259,14 +282,47 @@ export function SyahadahClient({
               </button>
             ))}
 
-            <a
-              href={globalBulkHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-sm"
-            >
-              🖨️ Cetak Global ({globalBulkStats.siapCetak})
-            </a>
+            {globalLembaga === "HUFADZ" ? (
+              <>
+                <a
+                  href="/cetak-offline/bulk?lembaga=HUFADZ&hufadzType=program"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 shadow-sm"
+                >
+                  📘 Hufadz: Syahadah Program ({globalBulkStats.siapCetak})
+                </a>
+                <a
+                  href="/cetak-offline/bulk?lembaga=HUFADZ&hufadzType=tahfidz"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-teal-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-teal-700 shadow-sm"
+                >
+                  📖 Hufadz: Syahadah Tahfidz ({globalBulkStats.hufadzTahfidz})
+                </a>
+              </>
+            ) : (
+              <>
+                <a
+                  href={globalBulkHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 shadow-sm"
+                >
+                  🖨️ Cetak Global ({globalBulkStats.siapCetak})
+                </a>
+                {globalLembaga === "ALL" && globalBulkStats.hufadzTahfidz > 0 && (
+                  <a
+                    href="/cetak-offline/bulk?lembaga=HUFADZ&hufadzType=tahfidz"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full bg-teal-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-teal-700 shadow-sm"
+                  >
+                    📖 Cetak Hufadz Tahfidz ({globalBulkStats.hufadzTahfidz})
+                  </a>
+                )}
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -377,16 +433,36 @@ export function SyahadahClient({
             >
               Layout Syahadah
             </Link>
-            {canBulkCurrentClass && (
-              <a
-                href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 shadow-sm"
-              >
-                🖨️ Cetak Kelas ({stats.siapCetak})
-              </a>
-            )}
+            {canBulkCurrentClass &&
+              (stats.isCurrentHufadzClass ? (
+                <>
+                  <a
+                    href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}&hufadzType=program`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 shadow-sm"
+                  >
+                    📘 Cetak Program ({stats.siapCetak})
+                  </a>
+                  <a
+                    href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}&hufadzType=tahfidz`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full bg-teal-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-700 shadow-sm"
+                  >
+                    📖 Cetak Tahfidz ({stats.siapCetakTahfidz})
+                  </a>
+                </>
+              ) : (
+                <a
+                  href={`/cetak-offline/bulk?kelasId=${encodeURIComponent(filterKelasId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 shadow-sm"
+                >
+                  🖨️ Cetak Kelas ({stats.siapCetak})
+                </a>
+              ))}
           </div>
         </div>
       </section>
@@ -468,38 +544,89 @@ export function SyahadahClient({
                     </td>
                     {/* Status */}
                     <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${statusClass(
-                          santri.statusKelulusan,
-                        )}`}
-                      >
-                        {santri.statusKelulusan}
-                      </span>
-                      {isHufadz && santri.juzTeks && (
-                        <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                          Juz: {santri.juzTeks}
-                        </p>
+                      {isHufadz ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase text-slate-400">
+                              Prog:
+                            </span>
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusClass(
+                                santri.statusKelulusan,
+                              )}`}
+                            >
+                              {santri.statusKelulusan}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase text-slate-400">
+                              Tahfidz:
+                            </span>
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusClass(
+                                santri.munaqosahStatus ?? "TIDAK_LULUS",
+                              )}`}
+                            >
+                              {santri.munaqosahStatus ?? "BELUM"}
+                            </span>
+                          </div>
+                          {santri.juzTeks && (
+                            <p className="text-[11px] font-semibold text-emerald-700">
+                              Juz: {santri.juzTeks}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span
+                          className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${statusClass(
+                            santri.statusKelulusan,
+                          )}`}
+                        >
+                          {santri.statusKelulusan}
+                        </span>
                       )}
                     </td>
                     {/* Nilai Akumulatif */}
                     <td className="px-6 py-4">
-                      <span className="font-bold text-[var(--color-text)]">
-                        {santri.nilaiAkumulatif.toFixed(2)}
-                      </span>
+                      {isHufadz ? (
+                        <div className="space-y-0.5 text-xs">
+                          <p className="font-bold text-[var(--color-text)]">
+                            Program: {santri.nilaiAkumulatif.toFixed(2)}
+                          </p>
+                          <p className="font-bold text-teal-700">
+                            Tahfidz:{" "}
+                            {santri.munaqosahNilai !== null &&
+                            santri.munaqosahNilai !== undefined
+                              ? santri.munaqosahNilai.toFixed(2)
+                              : "-"}
+                          </p>
+                          <p className="text-[10px] text-[var(--color-text-muted)]">
+                            Gabungan: {(santri.nilaiGabunganHufadz ?? 0).toFixed(2)}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="font-bold text-[var(--color-text)]">
+                          {santri.nilaiAkumulatif.toFixed(2)}
+                        </span>
+                      )}
                     </td>
                     {/* Aksi */}
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap justify-end gap-2">
                         <Link
-                          href={
-                            isHufadz
-                              ? "/admin/munaqosah-hufadz"
-                              : `/admin/input-nilai/${santri.id}`
-                          }
-                          className="rounded-full border border-[var(--color-surface-dark)] px-4 py-2 text-xs font-bold text-[var(--color-text)] transition hover:border-[var(--color-primary-100)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary)]"
+                          href={`/admin/input-nilai/${santri.id}`}
+                          className="rounded-full border border-[var(--color-surface-dark)] px-3.5 py-2 text-xs font-bold text-[var(--color-text)] transition hover:border-[var(--color-primary-100)] hover:bg-[var(--color-primary-50)] hover:text-[var(--color-primary)]"
                         >
-                          {isHufadz ? "Munaqosah" : "Input Nilai"}
+                          Input Nilai
                         </Link>
+                        {isHufadz && (
+                          <Link
+                            href="/admin/munaqosah-hufadz"
+                            className="rounded-full border border-teal-200 bg-teal-50/60 px-3.5 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-100"
+                          >
+                            Munaqosah
+                          </Link>
+                        )}
                         {santri.canViewIjazah && !isHufadz ? (
                           <>
                             <Link
@@ -521,7 +648,48 @@ export function SyahadahClient({
                           </span>
                         ) : null}
 
-                        {santri.canPrintMcSyahadah && santri.mcRiwayatId ? (
+                        {isHufadz ? (
+                          <>
+                            {santri.canPrintSyahadah ? (
+                              <Link
+                                href={`/cetak-offline/${santri.id}?jenis=program`}
+                                target="_blank"
+                                className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                                  isMusyarokah
+                                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                                    : "bg-indigo-100 text-indigo-800 hover:bg-indigo-200"
+                                }`}
+                              >
+                                {isMusyarokah
+                                  ? "📘 Program (Musy.)"
+                                  : "📘 Cetak Program"}
+                              </Link>
+                            ) : (
+                              <span className="rounded-full bg-[var(--color-surface-dark)] px-3 py-2 text-xs font-bold text-[var(--color-text-muted)]">
+                                Program Terkunci
+                              </span>
+                            )}
+                            {santri.canPrintTahfidz ? (
+                              <Link
+                                href={`/cetak-offline/${santri.id}?jenis=tahfidz`}
+                                target="_blank"
+                                className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                                  santri.munaqosahStatus === "MUSYAROKAH"
+                                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                                    : "bg-teal-100 text-teal-800 hover:bg-teal-200"
+                                }`}
+                              >
+                                {santri.munaqosahStatus === "MUSYAROKAH"
+                                  ? "📖 Tahfidz (Musy.)"
+                                  : "📖 Cetak Tahfidz"}
+                              </Link>
+                            ) : (
+                              <span className="rounded-full bg-[var(--color-surface-dark)] px-3 py-2 text-xs font-bold text-[var(--color-text-muted)]">
+                                Tahfidz Terkunci
+                              </span>
+                            )}
+                          </>
+                        ) : santri.canPrintMcSyahadah && santri.mcRiwayatId ? (
                           <Link
                             href={`/cetak-template/akbarnas-mc/${santri.mcRiwayatId}`}
                             target="_blank"

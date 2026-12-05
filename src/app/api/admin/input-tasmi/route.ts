@@ -205,23 +205,29 @@ export async function POST(request: Request) {
                     // For single-test mapels, nilaiAkhir = nilaiNihai directly
                     nilaiAkhir = currentNilai.nilaiNihai;
                   } else if (mapel.jumlah_tes === 3) {
-                    // For 3-test mapels, calculate from u1/u2/n
-                    if (currentNilai.nilaiUsbu1 !== null && currentNilai.nilaiUsbu2 !== null && currentNilai.nilaiNihai !== null) {
-                      const riwayat = await tx.riwayatSantri.findUnique({
-                        where: { id: update.riwayatId },
-                        include: { program: true, kelas: true }
-                      });
-                      const isAkbarnas = riwayat?.program?.nama_indo?.toLowerCase().includes("akbarnas") ?? false;
-                      const effectiveUsbu = riwayat?.jumlah_kolom_usbu ?? riwayat?.kelas?.jumlah_kolom_usbu ?? 0;
+                    // For 3-test mapels, calculate according to effectiveUsbu (mode 1 / 2 / normal)
+                    const riwayat = await tx.riwayatSantri.findUnique({
+                      where: { id: update.riwayatId },
+                      include: { program: true, kelas: true }
+                    });
+                    const isAkbarnas = riwayat?.program?.nama_indo?.toLowerCase().includes("akbarnas") ?? false;
+                    const effectiveUsbu = riwayat?.jumlah_kolom_usbu ?? riwayat?.kelas?.jumlah_kolom_usbu ?? 0;
 
-                      if (effectiveUsbu === 2) {
+                    if (effectiveUsbu === 1) {
+                      nilaiAkhir = currentNilai.nilaiNihai;
+                    } else if (effectiveUsbu === 2) {
+                      if (currentNilai.nilaiUsbu1 !== null && currentNilai.nilaiUsbu2 !== null) {
                         nilaiAkhir = calcMapelNilaiAkhirUsbuain2({ u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2 });
-                      } else if (effectiveUsbu === 0) {
-                        nilaiAkhir = calcMapelNilaiAkhir(
-                          { u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2, n: currentNilai.nilaiNihai },
-                          isAkbarnas
-                        );
                       }
+                    } else if (
+                      currentNilai.nilaiUsbu1 !== null &&
+                      currentNilai.nilaiUsbu2 !== null &&
+                      currentNilai.nilaiNihai !== null
+                    ) {
+                      nilaiAkhir = calcMapelNilaiAkhir(
+                        { u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2, n: currentNilai.nilaiNihai },
+                        isAkbarnas
+                      );
                     }
                   }
 

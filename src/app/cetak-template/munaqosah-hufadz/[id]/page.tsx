@@ -44,7 +44,7 @@ export default async function CetakMunaqosahPage({
     lookupId = riwayat?.id ?? munaqosah.santriId;
   }
 
-  const data = await getOfflinePrintData(lookupId);
+  const data = await getOfflinePrintData(lookupId, { hufadzType: "tahfidz" });
   if (!data) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">

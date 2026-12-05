@@ -14,16 +14,19 @@ export const dynamic = "force-dynamic";
  */
 export default async function CetakOfflinePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ jenis?: string }>;
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
   const hasPerm = await checkPermission("data_syahadah");
   if (!hasPerm) redirect("/login");
 
-  const { id } = await params;
-  const data = await getOfflinePrintData(id);
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const hufadzType = sp.jenis === "tahfidz" ? "tahfidz" : "program";
+  const data = await getOfflinePrintData(id, { hufadzType });
   if (!data) notFound();
 
   return (

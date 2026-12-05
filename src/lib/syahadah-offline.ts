@@ -23,9 +23,14 @@ export const OFFLINE_STAGE_H_PX = Math.round(
 export const OFFLINE_QR_MM = 24;
 
 export const OFFLINE_PROGRAM_KEY_PREFIX = "syahadah-offline-";
+export const OFFLINE_TAHFIDZ_PROGRAM_KEY_PREFIX = "syahadah-offline-tahfidz-";
 export const OFFLINE_LEMBAGA_KEY_PREFIX = "syahadah-offline-lembaga-";
+export const OFFLINE_LEMBAGA_HUFADZ_TAHFIDZ_PREFIX = "syahadah-offline-lembaga-hufadz-tahfidz";
 export const OFFLINE_RIWAYAT_KEY_PREFIX = "syahadah-offline-riwayat-";
+export const OFFLINE_RIWAYAT_TAHFIDZ_KEY_PREFIX = "syahadah-offline-riwayat-tahfidz-";
 export const OFFLINE_MUSYAROKAH_SUFFIX = "-musyarokah";
+
+export type HufadzSyahadahType = "program" | "tahfidz";
 
 // Font default semua field teks offline: "Amiri" (naskh, sudah dimuat
 // layout root via Google Fonts). Lotus Linotype Light yang dipakai desain
@@ -51,23 +56,38 @@ export function slugifyProgram(namaIndo: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-export function offlineProgramKey(namaIndo: string): string {
-  return OFFLINE_PROGRAM_KEY_PREFIX + slugifyProgram(namaIndo);
+export function offlineProgramKey(
+  namaIndo: string,
+  hufadzType: HufadzSyahadahType = "program",
+): string {
+  const prefix =
+    hufadzType === "tahfidz"
+      ? OFFLINE_TAHFIDZ_PROGRAM_KEY_PREFIX
+      : OFFLINE_PROGRAM_KEY_PREFIX;
+  return prefix + slugifyProgram(namaIndo);
 }
 
-export function offlineMusyarokahProgramKey(namaIndo: string): string {
-  return offlineProgramKey(namaIndo) + OFFLINE_MUSYAROKAH_SUFFIX;
+export function offlineMusyarokahProgramKey(
+  namaIndo: string,
+  hufadzType: HufadzSyahadahType = "program",
+): string {
+  return offlineProgramKey(namaIndo, hufadzType) + OFFLINE_MUSYAROKAH_SUFFIX;
 }
 
-/** Key template global per lembaga (1 background untuk semua program dalam lembaga tsb). */
+/** Key template global per lembaga (1 background untuk semua program dalam lembaga tsb).
+ *  Untuk Markaz Hufadz tersedia 2 desain terpisah: "program" (input nilai) & "tahfidz" (munaqosah). */
 export function offlineLembagaKey(
   lembaga: LembagaId,
   isMusyarokah: boolean = false,
+  hufadzType: HufadzSyahadahType = "program",
 ): string {
   const slug = lembaga.toLowerCase();
+  const tahfidzPart =
+    lembaga === "HUFADZ" && hufadzType === "tahfidz" ? "-tahfidz" : "";
   return (
     OFFLINE_LEMBAGA_KEY_PREFIX +
     slug +
+    tahfidzPart +
     (isMusyarokah ? OFFLINE_MUSYAROKAH_SUFFIX : "")
   );
 }
@@ -76,9 +96,23 @@ export function isLembagaGlobalKey(programKey: string): boolean {
   return programKey.startsWith(OFFLINE_LEMBAGA_KEY_PREFIX);
 }
 
+export function isTahfidzOfflineKey(programKey: string): boolean {
+  return (
+    programKey.startsWith(OFFLINE_LEMBAGA_HUFADZ_TAHFIDZ_PREFIX) ||
+    programKey.startsWith(OFFLINE_TAHFIDZ_PROGRAM_KEY_PREFIX)
+  );
+}
+
 /** Key override layout khusus 1 santri (per riwayatId) — tidak mengubah template program. */
-export function offlineRiwayatKey(riwayatId: string): string {
-  return OFFLINE_RIWAYAT_KEY_PREFIX + riwayatId;
+export function offlineRiwayatKey(
+  riwayatId: string,
+  hufadzType: HufadzSyahadahType = "program",
+): string {
+  return (
+    (hufadzType === "tahfidz"
+      ? OFFLINE_RIWAYAT_TAHFIDZ_KEY_PREFIX
+      : OFFLINE_RIWAYAT_KEY_PREFIX) + riwayatId
+  );
 }
 
 export function isRiwayatOverrideKey(programKey: string): boolean {
@@ -90,6 +124,7 @@ export function lembagaFromGlobalKey(programKey: string): LembagaId | null {
   const raw = programKey
     .replace(/^syahadah-offline-lembaga-/, "")
     .replace(/-musyarokah$/, "")
+    .replace(/-tahfidz$/, "")
     .toUpperCase();
   if (raw === "ARABIYAH" || raw === "TURATS" || raw === "HUFADZ") {
     return raw;
@@ -103,6 +138,7 @@ export function isMusyarokahProgramKey(programKey: string): boolean {
 
 export function baseSlugFromOfflineKey(programKey: string): string {
   return programKey
+    .replace(/^syahadah-offline-tahfidz-/, "")
     .replace(/^syahadah-offline-/, "")
     .replace(/-musyarokah$/, "");
 }
@@ -159,6 +195,7 @@ export function sortSyahadahSantri<
     gender: string;
     statusKelulusan: string;
     nilaiAkumulatif: number;
+    rankingScore?: number;
     nama: string;
   },
 >(rows: T[]): T[] {
@@ -169,7 +206,8 @@ export function sortSyahadahSantri<
     (a, b) =>
       genderRank(a.gender) - genderRank(b.gender) ||
       statusRank(a.statusKelulusan) - statusRank(b.statusKelulusan) ||
-      b.nilaiAkumulatif - a.nilaiAkumulatif ||
+      (b.rankingScore ?? b.nilaiAkumulatif) -
+        (a.rankingScore ?? a.nilaiAkumulatif) ||
       a.nama.localeCompare(b.nama, "id"),
   );
 }

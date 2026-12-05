@@ -14,6 +14,7 @@ export default async function CetakBulkOfflinePage({
     mode?: string;
     kelasId?: string;
     lembaga?: string;
+    hufadzType?: string;
   }>;
 }) {
   const session = await getSession();
@@ -36,11 +37,13 @@ export default async function CetakBulkOfflinePage({
     rawLembaga === "HUFADZ"
       ? (rawLembaga as LembagaId)
       : null;
+  const hufadzType = sp.hufadzType === "tahfidz" ? "tahfidz" : "program";
 
   const data = await getBulkOfflinePrintData({
     mode,
     kelasId,
     lembaga,
+    hufadzType,
   });
 
   return (

@@ -38,6 +38,7 @@ import {
   formatTanggalLahirIndo,
   isLembagaGlobalKey,
   isMusyarokahProgramKey,
+  isTahfidzOfflineKey,
   lembagaFromGlobalKey,
   offlineLembagaKey,
   offlineMusyarokahProgramKey,
@@ -50,6 +51,7 @@ import {
   tahunHijriDari,
   tahunMiladiDari,
   tanpaTahunAkhir,
+  type HufadzSyahadahType,
 } from "@/lib/syahadah-offline";
 import { lembagaLabel } from "@/lib/lembaga";
 
@@ -63,6 +65,7 @@ export type OfflinePrintData = {
   gender: string;
   nilaiAkumulatif: number;
   lembaga: LembagaId;
+  hufadzType?: HufadzSyahadahType;
   isMusyarokah: boolean;
   isHufadz: boolean;
   signatureUrl: string;
@@ -299,6 +302,7 @@ function formatDufahField(params: {
  */
 export async function getOfflinePrintData(
   id: string,
+  opts?: { hufadzType?: HufadzSyahadahType },
 ): Promise<OfflinePrintData | null> {
   const cert: any = await getCertificateData(id);
   if (!cert || !cert.riwayatSantri || !cert.program) return null;
@@ -307,7 +311,13 @@ export async function getOfflinePrintData(
   const santriId: string = cert.riwayatSantri.santriId;
   const programNamaIndo: string = cert.program.nama_indo || "";
   const lembaga: LembagaId = lembagaFromProgramKategori(cert.program.kategori);
-  const isHufadz = lembaga === "HUFADZ";
+  const hufadzType: HufadzSyahadahType =
+    lembaga === "HUFADZ" && opts?.hufadzType === "tahfidz"
+      ? "tahfidz"
+      : "program";
+  // isTahfidzMode = true -> sumber nilai Munaqosah Hufadz (4 kriteria + field `juz`).
+  // isTahfidzMode = false -> sumber nilai Input Nilai Kelas (termasuk Syahadah Program Hufadz).
+  const isTahfidzMode = lembaga === "HUFADZ" && hufadzType === "tahfidz";
 
   let isMusyarokah = cert.status === "MUSYAROKAH";
   let slotCount = (cert.nilaiRows || []).length;
@@ -319,7 +329,7 @@ export async function getOfflinePrintData(
   const mapelSlot: Record<string, string> = {};
   const nilaiSlot: Record<string, string> = {};
 
-  if (isHufadz) {
+  if (isTahfidzMode) {
     // Ambil nilai dari MunaqosahHufadz (prioritas duf'ah riwayat, fallback terbaru)
     const munaqosahList = await prisma.munaqosahHufadz.findMany({
       where: { santriId },
@@ -364,13 +374,33 @@ export async function getOfflinePrintData(
       nilaiSlot[`nilaiSlot${i}`] =
         skor === null || skor === undefined ? "" : formatAngkaArab(skor);
     }
+
+    // Khusus Syahadah Program Hufadz: cek pemenang Martabah Ula 50:50
+    if (lembaga === "HUFADZ" && !isMusyarokah && cert.program?.id) {
+      const dashRows = await getDashboardSantriRows();
+      const candidates = dashRows
+        .filter(
+          (r: any) =>
+            r.isAktif &&
+            r.programId === cert.program.id &&
+            r.canMartabahUlaHufadz &&
+            (r.nilaiGabunganHufadz ?? 0) > 0,
+        )
+        .sort(
+          (a: any, b: any) =>
+            (b.nilaiGabunganHufadz ?? 0) - (a.nilaiGabunganHufadz ?? 0),
+        );
+      if (candidates[0]?.riwayatId === riwayatId) {
+        taqdir = "الامتياز مع مرتبة الشرف الأولى";
+      }
+    }
   }
 
-  const baseProgramKey = offlineProgramKey(programNamaIndo);
+  const baseProgramKey = offlineProgramKey(programNamaIndo, hufadzType);
   const programKey = isMusyarokah
-    ? offlineMusyarokahProgramKey(programNamaIndo)
+    ? offlineMusyarokahProgramKey(programNamaIndo, hufadzType)
     : baseProgramKey;
-  const lembagaKey = offlineLembagaKey(lembaga, isMusyarokah);
+  const lembagaKey = offlineLembagaKey(lembaga, isMusyarokah, hufadzType);
 
   const [template, fallbackTemplate, lembagaTemplate, riwayatOverride] =
     await Promise.all([
@@ -382,7 +412,7 @@ export async function getOfflinePrintData(
         : Promise.resolve(null),
       prisma.templateCetak.findUnique({ where: { programKey: lembagaKey } }),
       prisma.templateCetak.findUnique({
-        where: { programKey: offlineRiwayatKey(riwayatId) },
+        where: { programKey: offlineRiwayatKey(riwayatId, hufadzType) },
       }),
     ]);
 
@@ -463,8 +493,9 @@ export async function getOfflinePrintData(
     gender: cert.masterSantri?.gender || "-",
     nilaiAkumulatif,
     lembaga,
+    hufadzType,
     isMusyarokah,
-    isHufadz,
+    isHufadz: isTahfidzMode,
     signatureUrl,
     texts,
     qrDataUrl,
@@ -523,13 +554,15 @@ export async function getDummyPrintData(
   programKey: string,
 ): Promise<OfflinePrintData | null> {
   const isMusyarokah = isMusyarokahProgramKey(programKey);
+  const isTahfidz = isTahfidzOfflineKey(programKey);
+  const hufadzType: HufadzSyahadahType = isTahfidz ? "tahfidz" : "program";
 
-  // Mode Global Lembaga: `syahadah-offline-lembaga-<arabiyah|turats|hufadz>[-musyarokah]`
+  // Mode Global Lembaga: `syahadah-offline-lembaga-<arabiyah|turats|hufadz>[-tahfidz][-musyarokah]`
   if (isLembagaGlobalKey(programKey)) {
     const lembaga = lembagaFromGlobalKey(programKey);
     if (!lembaga) return null;
-    const isHufadz = lembaga === "HUFADZ";
-    const baseLembagaKey = offlineLembagaKey(lembaga, false);
+    const isHufadzTahfidz = lembaga === "HUFADZ" && isTahfidz;
+    const baseLembagaKey = offlineLembagaKey(lembaga, false, hufadzType);
 
     const [programs, tplRow, template, fallbackTemplate, baseUrl] =
       await Promise.all([
@@ -583,7 +616,7 @@ export async function getDummyPrintData(
     const nilaiSlot: Record<string, string> = {};
     let tampilCount = 0;
 
-    if (isHufadz) {
+    if (isHufadzTahfidz) {
       tampilCount = MUNAQOSAH_NILAI_FIELDS.length;
       MUNAQOSAH_NILAI_FIELDS.forEach((f, idx) => {
         mapelSlot[`mapelSlot${idx + 1}`] = f.arab;
@@ -621,7 +654,7 @@ export async function getDummyPrintData(
       periode,
       tahunHijriyah,
       tahunMiladiyah,
-      juz: isHufadz ? "٣٠، ٢٩، ١" : "",
+      juz: isHufadzTahfidz ? "٣٠، ٢٩، ١" : "",
       muaddal: "٩٥",
       taqdir: "ممتاز",
       tglCetakHijriyah,
@@ -648,8 +681,9 @@ export async function getDummyPrintData(
       gender: "BANIN",
       nilaiAkumulatif: 95,
       lembaga,
+      hufadzType,
       isMusyarokah,
-      isHufadz,
+      isHufadz: isHufadzTahfidz,
       signatureUrl,
       texts,
       qrDataUrl,
@@ -662,7 +696,7 @@ export async function getDummyPrintData(
   const slug = baseSlugFromOfflineKey(programKey);
   if (!slug) return null;
 
-  const baseProgramKey = `syahadah-offline-${slug}`;
+  const baseProgramKey = offlineProgramKey(slug, hufadzType);
 
   const [programs, tplRow, template, fallbackTemplate, baseUrl] =
     await Promise.all([
@@ -700,9 +734,9 @@ export async function getDummyPrintData(
   if (!program) return null;
 
   const lembaga: LembagaId = lembagaFromProgramKategori(program.kategori);
-  const isHufadz = lembaga === "HUFADZ";
+  const isHufadz = lembaga === "HUFADZ" && isTahfidz;
   const lembagaTemplate = await prisma.templateCetak.findUnique({
-    where: { programKey: offlineLembagaKey(lembaga, isMusyarokah) },
+    where: { programKey: offlineLembagaKey(lembaga, isMusyarokah, hufadzType) },
   });
 
   const { periode, tahunHijriyah, tahunMiladiyah } = periodeDanTahun(
@@ -785,6 +819,7 @@ export async function getDummyPrintData(
     gender: "BANIN",
     nilaiAkumulatif: 95,
     lembaga,
+    hufadzType,
     isMusyarokah,
     isHufadz,
     signatureUrl,
@@ -798,6 +833,7 @@ export async function getDummyPrintData(
 
 export type BulkOfflinePrintResult = {
   mode: "all" | "lulus" | "musyarokah";
+  hufadzType: HufadzSyahadahType;
   scopeLabel: string;
   items: OfflinePrintData[];
   classSummary: Array<{
@@ -814,19 +850,23 @@ export type BulkOfflinePrintResult = {
 /**
  * Susun data cetak bulk F4 Portrait (Lulus + Musyarokah disatukan, semua
  * menyertakan desain template), mendukung baik per-kelas (`kelasId`) maupun
- * global seluruh kelas (dengan filter lembaga opsional).
- * Di dalam setiap kelas, diurutkan:
- *   1. Banin Lulus (nilai tertinggi -> terendah)
- *   2. Banin Musyarokah (nilai tertinggi -> terendah)
- *   3. Banat Lulus (nilai tertinggi -> terendah)
- *   4. Banat Musyarokah (nilai tertinggi -> terendah)
+ * global seluruh kelas (dengan filter lembaga opsional) dan pemilihan jenis
+ * syahadah Markaz Hufadz (`program` = input nilai kelas vs `tahfidz` = munaqosah).
+ * Di dalam setiap kelas, diurutkan menggunakan nilai ranking (untuk Hufadz = gabungan 50:50):
+ *   1. Banin Lulus (tertinggi -> terendah)
+ *   2. Banin Musyarokah (tertinggi -> terendah)
+ *   3. Banat Lulus (tertinggi -> terendah)
+ *   4. Banat Musyarokah (tertinggi -> terendah)
  */
 export async function getBulkOfflinePrintData(params: {
   mode?: "all" | "lulus" | "musyarokah";
   kelasId?: string | null;
   lembaga?: LembagaId | null;
+  hufadzType?: HufadzSyahadahType;
 }): Promise<BulkOfflinePrintResult> {
   const mode = params.mode ?? "all";
+  const hufadzType: HufadzSyahadahType =
+    params.hufadzType === "tahfidz" ? "tahfidz" : "program";
   const { kelasId, lembaga } = params;
 
   const [
@@ -849,8 +889,9 @@ export async function getBulkOfflinePrintData(params: {
 
   const activeRows = allRows.filter((r: any) => r.isAktif);
 
-  // Filter berdasarkan kelas / lembaga / fase (Lulus vs Musyarokah)
+  // Filter berdasarkan kelas / lembaga / jenis Hufadz / fase (Lulus vs Musyarokah)
   const filteredRows = activeRows.filter((row: any) => {
+    const rowLembaga = lembagaFromProgramKategori(row.programKategori);
     if (kelasId) {
       if (kelasId.startsWith("PROGRAM_")) {
         const pid = kelasId.replace("PROGRAM_", "");
@@ -860,25 +901,36 @@ export async function getBulkOfflinePrintData(params: {
       }
     }
     if (lembaga) {
-      const rowLembaga = lembagaFromProgramKategori(row.programKategori);
       if (rowLembaga !== lembaga) return false;
     }
+    // Jika secara khusus memilih cetak Tahfidz, hanya ambil santri Markaz Hufadz
+    if (hufadzType === "tahfidz" && rowLembaga !== "HUFADZ") {
+      return false;
+    }
+
+    const isHufadzTahfidzRow = rowLembaga === "HUFADZ" && hufadzType === "tahfidz";
+    const rowCanPrint = isHufadzTahfidzRow
+      ? Boolean(row.canPrintTahfidz)
+      : Boolean(row.canPrintSyahadah);
+    const rowStatus = isHufadzTahfidzRow
+      ? row.munaqosahStatus
+      : row.statusKelulusan;
+
     if (mode === "all") {
       return (
-        (row.canPrintSyahadah &&
-          (row.statusKelulusan === "LULUS" ||
-            row.statusKelulusan === "MUSYAROKAH")) ||
-        Boolean(row.canPrintMcSyahadah)
+        (rowCanPrint &&
+          (rowStatus === "LULUS" || rowStatus === "MUSYAROKAH")) ||
+        (!isHufadzTahfidzRow && Boolean(row.canPrintMcSyahadah))
       );
     }
     if (mode === "lulus") {
       // Akbarnas bulan 1 disatukan ke kelompok Lulus (sesuai kesepakatan)
       return (
-        (row.canPrintSyahadah && row.statusKelulusan === "LULUS") ||
-        Boolean(row.canPrintMcSyahadah)
+        (rowCanPrint && rowStatus === "LULUS") ||
+        (!isHufadzTahfidzRow && Boolean(row.canPrintMcSyahadah))
       );
     }
-    return row.canPrintSyahadah && row.statusKelulusan === "MUSYAROKAH";
+    return rowCanPrint && rowStatus === "MUSYAROKAH";
   });
 
   // Kelompokkan per kelas, urutkan kelas Arabiyah -> Turats -> Hufadz lalu nama kelas
@@ -921,17 +973,25 @@ export async function getBulkOfflinePrintData(params: {
   );
 
   // Urutkan santri dalam setiap kelas:
-  // Banin (Lulus tertinggi->terendah, lalu Musyarokah) -> Banat (Lulus tertinggi->terendah, lalu Musyarokah)
+  // Banin (Lulus tertinggi->terendah, lalu Musyarokah) -> Banat (Lulus tertinggi->terendah, lalu Musyarokah).
+  // Untuk Hufadz, urutan menggunakan nilai gabungan 50:50 (`rankingScore`).
   const orderedRows: any[] = [];
   for (const g of orderedGroups) {
     g.rows = sortSyahadahSantri(
-      g.rows.map((r) => ({
-        ...r,
-        statusKelulusan:
-          r.canPrintMcSyahadah && r.statusKelulusan !== "MUSYAROKAH"
+      g.rows.map((r) => {
+        const isHufadzTahfidzRow =
+          g.lembaga === "HUFADZ" && hufadzType === "tahfidz";
+        const effectiveStatus = isHufadzTahfidzRow
+          ? r.munaqosahStatus
+          : r.canPrintMcSyahadah && r.statusKelulusan !== "MUSYAROKAH"
             ? "LULUS"
-            : r.statusKelulusan,
-      })),
+            : r.statusKelulusan;
+        return {
+          ...r,
+          statusKelulusan: effectiveStatus,
+          rankingScore: r.rankingScore ?? r.nilaiAkumulatif,
+        };
+      }),
     );
     orderedRows.push(...g.rows);
   }
@@ -995,23 +1055,35 @@ export async function getBulkOfflinePrintData(params: {
   }
 
   // Hitung pemenang Martabah Ula (peringkat #1 LULUS per program di cohort aktif)
+  // - Non-Hufadz: tertinggi berdasarkan nilaiAkumulatif program.
+  // - Hufadz: wajib LULUS Program & LULUS Munaqosah, tertinggi berdasarkan nilai gabungan 50:50.
   const martabahWinnerByProgram = new Map<string, string>();
   const lulusByProgram = new Map<string, any[]>();
   for (const r of activeRows) {
-    if (
+    if (!r.programId) continue;
+    const isHufadzProg = r.programKategori === "HUFADZ";
+    if (isHufadzProg) {
+      if (r.canMartabahUlaHufadz && (r.nilaiGabunganHufadz ?? 0) > 0) {
+        if (!lulusByProgram.has(r.programId)) lulusByProgram.set(r.programId, []);
+        lulusByProgram.get(r.programId)!.push({
+          ...r,
+          _martabahScore: r.nilaiGabunganHufadz ?? 0,
+        });
+      }
+    } else if (
       r.statusKelulusan === "LULUS" &&
       r.canPrintSyahadah &&
-      r.programId &&
-      r.programKategori !== "HUFADZ" &&
       r.nilaiAkumulatif > 0
     ) {
-      const key = r.programId;
-      if (!lulusByProgram.has(key)) lulusByProgram.set(key, []);
-      lulusByProgram.get(key)!.push(r);
+      if (!lulusByProgram.has(r.programId)) lulusByProgram.set(r.programId, []);
+      lulusByProgram.get(r.programId)!.push({
+        ...r,
+        _martabahScore: r.nilaiAkumulatif,
+      });
     }
   }
   for (const [progKey, list] of lulusByProgram.entries()) {
-    list.sort((a, b) => b.nilaiAkumulatif - a.nilaiAkumulatif);
+    list.sort((a, b) => b._martabahScore - a._martabahScore);
     if (list[0]?.riwayatId) {
       martabahWinnerByProgram.set(progKey, list[0].riwayatId);
     }
@@ -1045,7 +1117,11 @@ export async function getBulkOfflinePrintData(params: {
     const program = riwayat.program;
     const programNamaIndo = program.nama_indo || "";
     const rowLembaga = lembagaFromProgramKategori(program.kategori);
-    const isHufadz = rowLembaga === "HUFADZ";
+    const rowHufadzType: HufadzSyahadahType =
+      rowLembaga === "HUFADZ" && hufadzType === "tahfidz"
+        ? "tahfidz"
+        : "program";
+    const isTahfidzRow = rowLembaga === "HUFADZ" && rowHufadzType === "tahfidz";
     const isTurats = rowLembaga === "TURATS";
     const isAkbarnas = programNamaIndo.toLowerCase().includes("akbarnas");
     let rowIsMusyarokah =
@@ -1061,8 +1137,9 @@ export async function getBulkOfflinePrintData(params: {
     let muaddal = "";
     let taqdir = "";
     let juzText = "";
+    let displayScore = Number(row.nilaiAkumulatif) || 0;
 
-    if (isHufadz) {
+    if (isTahfidzRow) {
       const munaqosah =
         munaqosahByKey.get(`${row.id}_${riwayat.dufahNama}`) ??
         munaqosahLatestBySantri.get(row.id) ??
@@ -1073,6 +1150,7 @@ export async function getBulkOfflinePrintData(params: {
         if (mode === "all") {
           rowIsMusyarokah = isMusyarokahHufadz(nilaiAkhir);
         }
+        displayScore = nilaiAkhir;
         muaddal = formatAngkaArab(nilaiAkhir);
         taqdir = predikatArabHufadz(nilaiAkhir) || "";
         juzText = toArabDigits(munaqosah.juzTeks || "");
@@ -1201,18 +1279,23 @@ export async function getBulkOfflinePrintData(params: {
         : basePredikat.arab;
     }
 
-    const baseProgramKey = offlineProgramKey(programNamaIndo);
+    const baseProgramKey = offlineProgramKey(programNamaIndo, rowHufadzType);
     const programKey = rowIsMusyarokah
-      ? offlineMusyarokahProgramKey(programNamaIndo)
+      ? offlineMusyarokahProgramKey(programNamaIndo, rowHufadzType)
       : baseProgramKey;
-    const lembagaKey = offlineLembagaKey(rowLembaga, rowIsMusyarokah);
+    const lembagaKey = offlineLembagaKey(
+      rowLembaga,
+      rowIsMusyarokah,
+      rowHufadzType,
+    );
 
     const tplMain = templateByKey.get(programKey) ?? null;
     const tplFallback = rowIsMusyarokah
       ? templateByKey.get(baseProgramKey) ?? null
       : null;
     const tplLembaga = templateByKey.get(lembagaKey) ?? null;
-    const tplRiwayat = templateByKey.get(offlineRiwayatKey(riwayat.id)) ?? null;
+    const tplRiwayat =
+      templateByKey.get(offlineRiwayatKey(riwayat.id, rowHufadzType)) ?? null;
     const resolvedTpl = bentukTemplateOfflineFull(
       tplMain,
       tplFallback,
@@ -1271,10 +1354,11 @@ export async function getBulkOfflinePrintData(params: {
       programNamaIndo,
       kelasNama: riwayat.kelas?.nama || row.kelasNama || "-",
       gender: row.gender || "-",
-      nilaiAkumulatif: Number(row.nilaiAkumulatif) || 0,
+      nilaiAkumulatif: displayScore,
       lembaga: rowLembaga,
+      hufadzType: rowHufadzType,
       isMusyarokah: rowIsMusyarokah,
-      isHufadz,
+      isHufadz: isTahfidzRow,
       signatureUrl,
       texts,
       // Di bulk print gunakan SVG ringan via qrUrl agar 200+ lembar cepat dimuat
@@ -1289,7 +1373,13 @@ export async function getBulkOfflinePrintData(params: {
 
   let scopeLabel = "Global Semua Kelas";
   if (kelasId && orderedGroups[0]) {
-    scopeLabel = `Kelas ${orderedGroups[0].kelasNama}`;
+    const suffix =
+      orderedGroups[0].lembaga === "HUFADZ"
+        ? hufadzType === "tahfidz"
+          ? " · Syahadah Tahfidz"
+          : " · Syahadah Program"
+        : "";
+    scopeLabel = `Kelas ${orderedGroups[0].kelasNama}${suffix}`;
   } else if (kelasId) {
     scopeLabel = "Kelas Terpilih";
   } else if (lembaga) {
@@ -1298,11 +1388,16 @@ export async function getBulkOfflinePrintData(params: {
         ? "Global Markaz Arabiyah"
         : lembaga === "TURATS"
           ? "Global Markaz Turats"
-          : "Global Markaz Hufadz";
+          : hufadzType === "tahfidz"
+            ? "Global Markaz Hufadz · Syahadah Tahfidz"
+            : "Global Markaz Hufadz · Syahadah Program";
+  } else if (hufadzType === "tahfidz") {
+    scopeLabel = "Global Markaz Hufadz · Syahadah Tahfidz";
   }
 
   return {
     mode,
+    hufadzType,
     scopeLabel,
     items,
     classSummary: orderedGroups.map((g) => {

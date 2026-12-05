@@ -245,7 +245,10 @@ export async function POST(request: Request) {
                 }
               });
 
-              // Auto-calculate nilaiAkhir jika U1, U2, dan Nihai sudah lengkap
+              // Auto-calculate nilaiAkhir sesuai mode jumlah_kolom_usbu:
+              // - mode 1 (1 Usbu'): nilaiAkhir = nilaiNihai
+              // - mode 2 (2 Usbu'): nilaiAkhir = U1 (40%) + U2 (60%)
+              // - mode 0 (Normal):  nilaiAkhir = U1 + U2 + Nihai
               // Hanya untuk mapel dengan jumlah_tes === 3 (bukan mapel input langsung)
               if (grades.a === undefined) {
                 const mapel = await tx.mapel.findUnique({ where: { id: mapelId } });
@@ -254,11 +257,7 @@ export async function POST(request: Request) {
                     where: { riwayatId_mapelId: { riwayatId: update.riwayatId, mapelId } }
                   });
 
-                  if (currentNilai && 
-                      currentNilai.nilaiUsbu1 !== null && 
-                      currentNilai.nilaiUsbu2 !== null && 
-                      currentNilai.nilaiNihai !== null) {
-                    
+                  if (currentNilai) {
                     const riwayat = await tx.riwayatSantri.findUnique({
                       where: { id: update.riwayatId },
                       include: { program: true, kelas: true }
@@ -266,10 +265,20 @@ export async function POST(request: Request) {
                     const isAkbarnas = riwayat?.program?.nama_indo?.toLowerCase().includes("akbarnas") ?? false;
                     const effectiveJumlahKolomUsbu = riwayat?.jumlah_kolom_usbu ?? riwayat?.kelas?.jumlah_kolom_usbu ?? 0;
 
-                    let nilaiAkhir = null;
-                    if (effectiveJumlahKolomUsbu === 2) {
-                      nilaiAkhir = calcMapelNilaiAkhirUsbuain2({ u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2 });
-                    } else if (effectiveJumlahKolomUsbu === 0) {
+                    let nilaiAkhir: number | null = null;
+                    if (effectiveJumlahKolomUsbu === 1) {
+                      if (currentNilai.nilaiNihai !== null) {
+                        nilaiAkhir = currentNilai.nilaiNihai;
+                      }
+                    } else if (effectiveJumlahKolomUsbu === 2) {
+                      if (currentNilai.nilaiUsbu1 !== null && currentNilai.nilaiUsbu2 !== null) {
+                        nilaiAkhir = calcMapelNilaiAkhirUsbuain2({ u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2 });
+                      }
+                    } else if (
+                      currentNilai.nilaiUsbu1 !== null &&
+                      currentNilai.nilaiUsbu2 !== null &&
+                      currentNilai.nilaiNihai !== null
+                    ) {
                       nilaiAkhir = calcMapelNilaiAkhir(
                         { u1: currentNilai.nilaiUsbu1, u2: currentNilai.nilaiUsbu2, n: currentNilai.nilaiNihai },
                         isAkbarnas

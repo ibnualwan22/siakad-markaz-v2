@@ -8,11 +8,13 @@ import {
   defaultFieldPositionsOffline,
   isLembagaGlobalKey,
   isMusyarokahProgramKey,
+  isTahfidzOfflineKey,
   lembagaFromGlobalKey,
   offlineLembagaKey,
   offlineMusyarokahProgramKey,
   offlineProgramKey,
   slugifyProgram,
+  type HufadzSyahadahType,
 } from "@/lib/syahadah-offline";
 import { getDummyPrintData } from "@/lib/syahadah-offline-data";
 
@@ -48,6 +50,9 @@ export async function GET(request: Request) {
 
   const isGlobal = isLembagaGlobalKey(programKey);
   const isMusyarokah = isMusyarokahProgramKey(programKey);
+  const hufadzType: HufadzSyahadahType = isTahfidzOfflineKey(programKey)
+    ? "tahfidz"
+    : "program";
 
   let tpl = await prisma.templateCetak.findUnique({ where: { programKey } });
   if (!tpl) {
@@ -59,7 +64,7 @@ export async function GET(request: Request) {
       const lembaga = lembagaFromGlobalKey(programKey);
       if (isMusyarokah && lembaga) {
         const baseLembaga = await prisma.templateCetak.findUnique({
-          where: { programKey: offlineLembagaKey(lembaga, false) },
+          where: { programKey: offlineLembagaKey(lembaga, false, hufadzType) },
         });
         if (baseLembaga?.fieldPositions) {
           seedPositions = {
@@ -71,7 +76,10 @@ export async function GET(request: Request) {
         }
       }
     } else if (isMusyarokah) {
-      const baseKey = `syahadah-offline-${baseSlugFromOfflineKey(programKey)}`;
+      const baseKey = offlineProgramKey(
+        baseSlugFromOfflineKey(programKey),
+        hufadzType,
+      );
       const baseTpl = await prisma.templateCetak.findUnique({
         where: { programKey: baseKey },
       });
@@ -102,7 +110,9 @@ export async function GET(request: Request) {
   let lembagaBackgroundUrl: string | null = isGlobal ? tpl.backgroundUrl : null;
   if (!isGlobal && dummy?.lembaga) {
     const lembagaTpl = await prisma.templateCetak.findUnique({
-      where: { programKey: offlineLembagaKey(dummy.lembaga, isMusyarokah) },
+      where: {
+        programKey: offlineLembagaKey(dummy.lembaga, isMusyarokah, hufadzType),
+      },
       select: { backgroundUrl: true },
     });
     lembagaBackgroundUrl = lembagaTpl?.backgroundUrl ?? null;
@@ -187,6 +197,9 @@ export async function PUT(request: Request) {
   if (shouldPropagate) {
     const lembaga = lembagaFromGlobalKey(programKey);
     const isMusyarokah = isMusyarokahProgramKey(programKey);
+    const hufadzType: HufadzSyahadahType = isTahfidzOfflineKey(programKey)
+      ? "tahfidz"
+      : "program";
     if (lembaga) {
       const allPrograms = await prisma.program.findMany({
         select: { nama_indo: true, kategori: true },
@@ -199,8 +212,8 @@ export async function PUT(request: Request) {
         const slug = slugifyProgram(prog.nama_indo || "");
         if (!slug) continue;
         const pKey = isMusyarokah
-          ? offlineMusyarokahProgramKey(prog.nama_indo)
-          : offlineProgramKey(prog.nama_indo);
+          ? offlineMusyarokahProgramKey(prog.nama_indo, hufadzType)
+          : offlineProgramKey(prog.nama_indo, hufadzType);
 
         await prisma.templateCetak.upsert({
           where: { programKey: pKey },

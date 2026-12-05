@@ -71,6 +71,38 @@ export function formatTanggalInggrisDariIndo(tglIndo: string | null | undefined)
   );
 }
 
+/**
+ * Predikat Mustawa khusus untuk 5 program CAC tertentu (2 baris, huruf kapital).
+ * Selain 5 program ini mengembalikan string kosong (tidak ditampilkan).
+ */
+export function resolveCacMustawaPredikat(
+  programNamaIndo: string | null | undefined,
+): string {
+  const norm = (programNamaIndo || "")
+    .toLowerCase()
+    .replace(/['’`]/g, "")
+    .replace(/\bawwal\b/g, "awal")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!norm) return "";
+  if (norm.includes("shifr") || norm.includes("sifr")) {
+    return "BI MUSTAWA\nTAHYI'AH LUGHAWIYAH";
+  }
+  if (norm.includes("idad awal")) {
+    return "BI MUSTAWA\nKIFAYAH ULA";
+  }
+  if (norm.includes("idad tsani")) {
+    return "BI MUSTAWA\nKIFAYAH TSANIYAH";
+  }
+  if (norm.includes("syarqi awal")) {
+    return "BI MUSTAWA\nTAMAYYUZ AWAL";
+  }
+  if (norm.includes("akbarnas")) {
+    return "BI MUSTAWA\nKIFAYAH TSANIYAH";
+  }
+  return "";
+}
+
 export type NonKelasTypeId =
   | "nadi-hufadz"
   | "lajnah"
@@ -152,6 +184,7 @@ export function getNonKelasFieldSchema(programKey: string): NonKelasFieldMeta[] 
     case "cac":
       return [
         { key: "nama", label: "Nama Lengkap", kind: "text", direction: "ltr", bold: true, multiline: true, goldGradient: true, defaultFontFamily: "Inter" },
+        { key: "predikatMustawa", label: "Predikat Mustawa (Program Khusus)", kind: "text", direction: "ltr", bold: true, multiline: true, goldGradient: true, defaultFontFamily: "Poppins" },
         { key: "tglCetak", label: "Tanggal Cetak (Inggris)", kind: "text", direction: "ltr", bold: true, multiline: true, coverBox: true, defaultFontFamily: "Inter" },
         { key: "qr", label: "QR Verifikasi CAC", kind: "qr" },
       ];
@@ -210,6 +243,7 @@ export function defaultNonKelasPositions(
     case "cac":
       return {
         nama: { x: 50, y: 46, fontSize: 34, align: "center", maxWidth: 78, color: "#b3823c", fontFamily: "Inter" },
+        predikatMustawa: { x: 66, y: 55, fontSize: 11, align: "center", maxWidth: 30, color: "#b3823c", fontFamily: "Poppins" },
         tglCetak: { x: 88, y: 74, fontSize: 10, align: "center", maxWidth: 16, color: "#1a1815", fontFamily: "Inter" },
         qr: { x: 13.8, y: 51, fontSize: 12, maxWidth: 11.5 },
       };

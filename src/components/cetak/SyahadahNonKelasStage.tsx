@@ -363,6 +363,7 @@ export default function SyahadahNonKelasStage({
     }
 
     const text = texts[meta.key] ?? "";
+    if (!editable && !text.trim()) return null;
     const direction: "ltr" | "rtl" =
       meta.direction === "rtl"
         ? "rtl"
@@ -383,8 +384,14 @@ export default function SyahadahNonKelasStage({
       direction,
       fontFamily: family,
       fontSize: `${fontPt}pt`,
-      lineHeight: meta.multiline ? 1.45 : 1.25,
-      fontWeight: meta.bold ? 700 : undefined,
+      lineHeight:
+        meta.key === "predikatMustawa"
+          ? 1.25
+          : meta.multiline
+            ? 1.45
+            : 1.25,
+      fontWeight: meta.key === "predikatMustawa" ? 800 : meta.bold ? 700 : undefined,
+      letterSpacing: meta.key === "predikatMustawa" ? "0.02em" : undefined,
       whiteSpace: meta.multiline ? "pre-line" : "nowrap",
       textAlign,
       ...(meta.coverBox

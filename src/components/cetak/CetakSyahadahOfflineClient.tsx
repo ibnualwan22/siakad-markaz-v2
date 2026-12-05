@@ -44,6 +44,8 @@ export default function CetakSyahadahOfflineClient({
     signatureUrl?: string | null;
     isMusyarokah?: boolean;
     isHufadz?: boolean;
+    lembaga?: string;
+    hufadzType?: "program" | "tahfidz";
     template: OfflineTemplate | null;
     hasCustomLayout?: boolean;
     slotCount?: number;
@@ -99,6 +101,7 @@ export default function CetakSyahadahOfflineClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           riwayatId: data.riwayatId,
+          hufadzType: data.hufadzType || "program",
           fieldPositions: positionsToSave,
           offsetX: ox,
           offsetY: oy,
@@ -111,10 +114,17 @@ export default function CetakSyahadahOfflineClient({
       toast.success(`Layout khusus ${data.nama} tersimpan`);
     };
 
+    const hufadzLabel =
+      data.lembaga === "HUFADZ"
+        ? data.hufadzType === "tahfidz"
+          ? "Tahfidz "
+          : "Program "
+        : "";
+
     return (
       <SyahadahOfflineWorkspace
         programKey={programKey}
-        titleLabel={`Cetak Syahadah ${data.isMusyarokah ? "Musyarokah" : "Lulus"} — ${data.nama}`}
+        titleLabel={`Cetak Syahadah ${hufadzLabel}${data.isMusyarokah ? "Musyarokah" : "Lulus"} — ${data.nama}`}
         subtitleLabel={
           isRealSantri
             ? `Program: ${programKey} · F4 Portrait (${OFFLINE_STAGE_W_MM}×${OFFLINE_STAGE_H_MM}mm) · Simpan edit berlaku khusus untuk santri ini`

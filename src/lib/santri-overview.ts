@@ -221,8 +221,13 @@ export async function getSantriOverview(santriId:string) {
 
       // Calculate status kelulusan
       const totalMapel = program?.programMapels.length ?? 0;
-      const hasCompleteNilai = totalMapel > 0 && nilaiRows.length === totalMapel &&
-        nilaiRows.every((r: any) => {
+      const isHufadzProg = (program as any)?.kategori === "HUFADZ";
+      const activeNilaiRows = nilaiRows.filter(
+        (r: any) => r.masukAkumulasi !== false || r.tampilDiSyahadah !== false,
+      );
+      const requiredNilaiRows = activeNilaiRows.length > 0 ? activeNilaiRows : nilaiRows;
+      const hasCompleteNilai = totalMapel > 0 && requiredNilaiRows.length > 0 &&
+        requiredNilaiRows.every((r: any) => {
           if (r.jumlahTes === 1) return r.nilaiAkhir !== null;
           if (effectiveUsbuainMode === 1 && r.jumlahTes === 3) return r.nilaiNihai !== null;
           if (effectiveUsbuainMode === 2 && r.jumlahTes === 3) return r.nilaiUsbu1 !== null && r.nilaiUsbu2 !== null;
@@ -231,7 +236,7 @@ export async function getSantriOverview(santriId:string) {
 
       let status = hasCompleteNilai
         ? calculateStatus(
-            { is_tasmi: riwayat.is_tasmi },
+            { is_tasmi: isHufadzProg ? true : riwayat.is_tasmi },
             accRows.map((r: any) => ({ skor: r.skor })),
             program
           )

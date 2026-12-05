@@ -21,8 +21,9 @@ export default async function CetakMartabahPage({
   const cert: any = await getCertificateData(id);
   if (!cert || !cert.program) notFound();
 
-  const isTurats = cert.program?.kategori === "TURATS";
-  const programKey = isTurats
+  const kategori = cert.program?.kategori;
+  const useTuratsDesign = kategori === "TURATS" || kategori === "HUFADZ";
+  const programKey = useTuratsDesign
     ? NON_KELAS_KEY_MARTABAH_TURATS
     : NON_KELAS_KEY_MARTABAH_ARABIYAH;
 

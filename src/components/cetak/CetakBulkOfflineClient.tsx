@@ -516,6 +516,7 @@ export default function CetakBulkOfflineClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           riwayatId: editingItem.riwayatId,
+          hufadzType: editingItem.hufadzType || "program",
           fieldPositions: editPositionsRef.current,
           offsetX: editOffsetX,
           offsetY: editOffsetY,
@@ -563,7 +564,7 @@ export default function CetakBulkOfflineClient({
     setResettingRiwayat(true);
     try {
       const res = await fetch(
-        `/api/admin/syahadah-offline/riwayat-layout?riwayatId=${encodeURIComponent(editingItem.riwayatId)}`,
+        `/api/admin/syahadah-offline/riwayat-layout?riwayatId=${encodeURIComponent(editingItem.riwayatId)}&hufadzType=${encodeURIComponent(editingItem.hufadzType || "program")}`,
         { method: "DELETE" },
       );
       if (!res.ok) throw new Error("Gagal mereset layout santri");
@@ -1285,7 +1286,7 @@ export default function CetakBulkOfflineClient({
                       {isEditing ? "✕ Tutup Editor" : "🎨 Edit Layout"}
                     </button>
                     <Link
-                      href={`/cetak-offline/${item.riwayatId}`}
+                      href={`/cetak-offline/${item.riwayatId}${item.hufadzType === "tahfidz" ? "?jenis=tahfidz" : ""}`}
                       target="_blank"
                       className="text-sky-400 hover:underline"
                     >

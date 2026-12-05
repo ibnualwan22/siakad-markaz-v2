@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { hasAnyPermission } from "@/lib/permission";
-import { offlineRiwayatKey } from "@/lib/syahadah-offline";
+import {
+  offlineRiwayatKey,
+  type HufadzSyahadahType,
+} from "@/lib/syahadah-offline";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +28,8 @@ export async function PUT(request: Request) {
   try {
     const body = await request.json();
     const riwayatId = String(body.riwayatId || "").trim();
+    const hufadzType: HufadzSyahadahType =
+      body.hufadzType === "tahfidz" ? "tahfidz" : "program";
     const fieldPositions = body.fieldPositions;
     const offsetX =
       body.offsetX !== undefined ? Number(body.offsetX) || 0 : undefined;
@@ -44,7 +49,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const programKey = offlineRiwayatKey(riwayatId);
+    const programKey = offlineRiwayatKey(riwayatId, hufadzType);
     const saved = await prisma.templateCetak.upsert({
       where: { programKey },
       update: {
@@ -93,6 +98,8 @@ export async function DELETE(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const riwayatId = (searchParams.get("riwayatId") || "").trim();
+    const hufadzType: HufadzSyahadahType =
+      searchParams.get("hufadzType") === "tahfidz" ? "tahfidz" : "program";
     if (!riwayatId) {
       return NextResponse.json(
         { error: "riwayatId wajib diisi" },
@@ -100,7 +107,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const programKey = offlineRiwayatKey(riwayatId);
+    const programKey = offlineRiwayatKey(riwayatId, hufadzType);
     await prisma.templateCetak.deleteMany({
       where: { programKey },
     });

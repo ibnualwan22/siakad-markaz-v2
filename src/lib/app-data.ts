@@ -93,6 +93,35 @@ async function mergeAkbarnasNilaiPerSantri(riwayatList: any[]): Promise<any[]> {
   });
 }
 
+function resolveNilaiAkhirForUsbuMode(
+  n: any,
+  mapel: { jumlah_tes?: number | null } | null | undefined,
+  effectiveUsbuainMode: number,
+  isAkbarnas = false,
+): number | null {
+  if (!n) return null;
+  if (n.nilaiAkhir !== null && n.nilaiAkhir !== undefined) return n.nilaiAkhir;
+  if (n.nilaiUsbu1 === null && n.nilaiUsbu2 === null && n.nilaiNihai === null) return null;
+  if (mapel?.jumlah_tes === 3 && effectiveUsbuainMode === 2) {
+    return calcMapelNilaiAkhirUsbuain2({ u1: n.nilaiUsbu1, u2: n.nilaiUsbu2 });
+  }
+  if (mapel?.jumlah_tes === 3 && effectiveUsbuainMode === 1) {
+    return n.nilaiNihai ?? null;
+  }
+  return calcMapelNilaiAkhir(
+    { u1: n.nilaiUsbu1, u2: n.nilaiUsbu2, n: n.nilaiNihai },
+    isAkbarnas,
+  );
+}
+
+function getRequiredProgramMapels(programMapels: any[] | undefined | null): any[] {
+  const all = programMapels ?? [];
+  const active = all.filter(
+    (pm: any) => pm.mapel?.masuk_akumulasi !== false || pm.mapel?.tampil_di_syahadah !== false,
+  );
+  return active.length > 0 ? active : all;
+}
+
 async function checkMartabahUla(programId: string, dufahNama: string, riwayatId: string, isUsbuain: boolean = false): Promise<boolean> {
   // Ambil semua anak di cohort ini
   const whereClause: any = { dufahNama };
@@ -117,8 +146,16 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     },
   });
 
-  const riwayatList = isUsbuain 
-    ? riwayatListRaw.filter((r: any) => (r.jumlah_kolom_usbu ?? r.kelas?.jumlah_kolom_usbu ?? 0) > 0 && !r.program?.nama_indo.toLowerCase().includes("akbarnas"))
+  const riwayatList = isUsbuain
+    ? riwayatListRaw.filter((r: any) => {
+        const kat = (r.program as any)?.kategori ?? "REGULER";
+        return (
+          kat !== "HUFADZ" &&
+          kat !== "TURATS" &&
+          (r.jumlah_kolom_usbu ?? r.kelas?.jumlah_kolom_usbu ?? 0) > 0 &&
+          !r.program?.nama_indo.toLowerCase().includes("akbarnas")
+        );
+      })
     : riwayatListRaw;
 
   if (riwayatList.length === 0) {
@@ -131,8 +168,28 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
   let evalList: any[] = riwayatList;
   const sampleProgram = riwayatList[0]?.program;
   const isAkbarnasCohort = !isUsbuain && (sampleProgram?.nama_indo ?? "").toLowerCase().includes("akbarnas");
+  const isHufadzCohort = !isUsbuain && (sampleProgram as any)?.kategori === "HUFADZ";
   if (isAkbarnasCohort) {
     evalList = await mergeAkbarnasNilaiPerSantri(riwayatList);
+  }
+
+  // Untuk cohort Markaz Hufadz, penentuan Martabah Ula memakai nilai gabungan 50:50
+  // (50% Nilai Program + 50% Nilai Munaqosah, wajib lulus keduanya).
+  const munaqosahByKey = new Map<string, any>();
+  const munaqosahLatestBySantri = new Map<string, any>();
+  if (isHufadzCohort) {
+    const santriIds = [...new Set(evalList.map((r: any) => r.santriId))];
+    const munaqosahList = await prisma.munaqosahHufadz.findMany({
+      where: { santriId: { in: santriIds } },
+      orderBy: { createdAt: "desc" },
+    });
+    for (const m of munaqosahList) {
+      const k = `${m.santriId}_${m.dufahNama}`;
+      if (!munaqosahByKey.has(k)) munaqosahByKey.set(k, m);
+      if (!munaqosahLatestBySantri.has(m.santriId)) {
+        munaqosahLatestBySantri.set(m.santriId, m);
+      }
+    }
   }
 
   let highestAverage = -1;
@@ -142,14 +199,26 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     const program = riwayat.program;
     if (!program) continue;
 
-    const accumulativeNilai = riwayat.nilaiList.filter((n: any) => {
+    const isHufadzRow = (program as any)?.kategori === "HUFADZ";
+    const effectiveUsbuainMode = riwayat.jumlah_kolom_usbu ?? riwayat.kelas?.jumlah_kolom_usbu ?? 0;
+
+    // Pastikan nilaiAkhir terisi sesuai mode usbu' (mode 1 = Nihai, mode 2 = U1/U2)
+    const resolvedNilaiList = isAkbarnasCohort
+      ? riwayat.nilaiList
+      : riwayat.nilaiList.map((n: any) => {
+          const pm = program.programMapels.find((p: any) => p.mapelId === n.mapelId);
+          const resolvedAkhir = resolveNilaiAkhirForUsbuMode(n, pm?.mapel, effectiveUsbuainMode, false);
+          return resolvedAkhir === n.nilaiAkhir ? n : { ...n, nilaiAkhir: resolvedAkhir };
+        });
+
+    const accumulativeNilai = resolvedNilaiList.filter((n: any) => {
       const pm = program.programMapels.find((p: any) => p.mapelId === n.mapelId);
       return pm?.mapel.masuk_akumulasi !== false;
     });
 
     const status = calculateStatus(
-      { is_tasmi: riwayat.is_tasmi },
-      accumulativeNilai.map((n: any) => ({ skor: n.nilaiAkhir || 0 })),
+      { is_tasmi: isHufadzRow ? true : riwayat.is_tasmi },
+      accumulativeNilai.map((n: any) => ({ skor: applyNilaiTambahan(n.nilaiAkhir || 0, n.nilaiTambahan ?? 0) })),
       program
     );
 
@@ -160,7 +229,7 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     let isComplete = true;
     for (const pm of program.programMapels) {
       if (pm.mapel.masuk_akumulasi !== false) {
-        const hasNilai = riwayat.nilaiList.find((n: any) => n.mapelId === pm.mapelId && n.nilaiAkhir !== null);
+        const hasNilai = resolvedNilaiList.find((n: any) => n.mapelId === pm.mapelId && n.nilaiAkhir !== null);
         if (!hasNilai) {
           isComplete = false;
           break;
@@ -171,7 +240,7 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     if (!isComplete) continue;
 
     const accItems: { score: number; bobot: number }[] = [];
-    for (const nilai of riwayat.nilaiList) {
+    for (const nilai of resolvedNilaiList) {
       const pm = program.programMapels.find((p: any) => p.mapelId === nilai.mapelId);
       if (!pm || pm.mapel.masuk_akumulasi === false) continue;
 
@@ -183,8 +252,20 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     }
 
     const avg = calcAkumulatif(accItems);
-    if (avg > highestAverage) {
-      highestAverage = avg;
+    let scoreForRanking = avg;
+
+    if (isHufadzRow) {
+      const munaqosah =
+        munaqosahByKey.get(`${riwayat.santriId}_${riwayat.dufahNama}`) ??
+        munaqosahLatestBySantri.get(riwayat.santriId);
+      if (!munaqosah) continue;
+      const nilaiTahfidz = hitungNilaiAkhirHufadz(munaqosah);
+      if (isMusyarokahHufadz(nilaiTahfidz)) continue;
+      scoreForRanking = Math.round(((avg + nilaiTahfidz) / 2) * 100) / 100;
+    }
+
+    if (scoreForRanking > highestAverage) {
+      highestAverage = scoreForRanking;
       topRiwayatId = riwayat.id;
     }
   }
@@ -396,7 +477,6 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
       const program = riwayat?.program ?? null;
       const kelas = riwayat?.kelas ?? null;
       let nilaiList = riwayat?.nilaiList ?? [];
-      const totalMapel = program?.programMapels.length ?? 0;
       const isAkbarnas = program?.nama_indo.toLowerCase().includes("akbarnas");
 
       // Syahadah MC Akbarnas HANYA muncul saat Dufah tersebut berstatus Bulan 1
@@ -464,19 +544,23 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
       }
 
       const effectiveUsbuainMode = riwayat ? (riwayat.jumlah_kolom_usbu ?? kelas?.jumlah_kolom_usbu ?? 0) : 0;
+      const requiredMapels = getRequiredProgramMapels(program?.programMapels);
 
-      const hasCompleteNilai = Boolean(totalMapel > 0 && program?.programMapels.every((pm: any) => {
+      const hasCompleteNilai = Boolean(requiredMapels.length > 0 && requiredMapels.every((pm: any) => {
         const n = nilaiList.find((nl: any) => nl.mapelId === pm.mapelId);
         if (!n) return false;
         if (isAkbarnas) return n.nilaiAkhir !== null;
         const m = pm.mapel;
         if (m?.jumlah_tes === 1) return n.nilaiAkhir !== null;
-        // Usbuain modes: check only the relevant columns
+        // Usbuain / custom column modes: check only the relevant columns
         if (effectiveUsbuainMode === 1 && m?.jumlah_tes === 3) return n.nilaiNihai !== null;
         if (effectiveUsbuainMode === 2 && m?.jumlah_tes === 3) return n.nilaiUsbu1 !== null && n.nilaiUsbu2 !== null;
         // Normal 3 kolom
         return n.nilaiUsbu1 !== null && n.nilaiUsbu2 !== null && n.nilaiNihai !== null;
       }));
+
+      const isTurats = (program as any)?.kategori === "TURATS";
+      const isHufadz = (program as any)?.kategori === "HUFADZ";
 
       const accumulativeNilai = nilaiList.filter((n: any) => {
         const pm = program?.programMapels.find((p: any) => p.mapelId === n.mapelId);
@@ -485,7 +569,9 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
       });
       const status = calculateStatus(
         {
-          is_tasmi: riwayat?.is_tasmi ?? false,
+          // Markaz Hufadz tidak memakai gerbang is_tasmi Reguler/Turats karena
+          // Tasmi' sudah dinilai sebagai mapel tersendiri + Munaqosah Hufadz.
+          is_tasmi: isHufadz ? true : (riwayat?.is_tasmi ?? false),
         },
         accumulativeNilai.map((n: any) => ({ skor: (n.nilaiAkhir || 0) + (n.nilaiTambahan || 0) })),
         program,
@@ -526,20 +612,30 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
             return { score: applyNilaiTambahan(n.nilaiAkhir, tambahan), bobot: pm?.mapel.bobot ?? 1 };
           })
       );
-      const isTurats = (program as any)?.kategori === "TURATS";
-      const isHufadz = (program as any)?.kategori === "HUFADZ";
 
-      let finalStatus: "LULUS" | "MUSYAROKAH" | "TIDAK_LULUS" =
+      // Nilai & status SYAHADAH PROGRAM (dari kolom input nilai kelas — berlaku
+      // untuk Arabiyah, Turats, maupun Markaz Hufadz).
+      const finalStatus: "LULUS" | "MUSYAROKAH" | "TIDAK_LULUS" =
         program && hasCompleteNilai ? status : "TIDAK_LULUS";
-      let finalAverage = average;
-      let finalNilaiAkumulatif = nilaiAkumulatif;
-      let finalAveragePredikat: { arab: string; indo: string } = isTurats
+      const finalAverage = average;
+      const finalNilaiAkumulatif = nilaiAkumulatif;
+      const finalAveragePredikat: { arab: string; indo: string } = isTurats
         ? getPredikatTurats(Math.round(average))
         : getPredikat(Math.round(average));
-      let finalCanPrintSyahadah =
+      const finalCanPrintSyahadah =
         Boolean(program) && hasCompleteNilai && status !== "TIDAK_LULUS";
       let finalCanViewIjazah = Boolean(program) && hasCompleteNilai;
+
+      // Nilai & status SYAHADAH TAHFIDZ HUFADZ (dari Munaqosah Hufadz) —
+      // terpisah dari Syahadah Program. Nilai gabungan 50:50 dipakai untuk
+      // penentuan Martabah Ula & urutan ranking/cetak.
+      let munaqosahNilai: number | null = null;
+      let munaqosahStatus: "LULUS" | "MUSYAROKAH" | "TIDAK_LULUS" = "TIDAK_LULUS";
+      let munaqosahPredikat: { arab: string; indo: string } | null = null;
+      let canPrintTahfidz = false;
       let juzTeks: string | null = null;
+      let nilaiGabunganHufadz: number | null = null;
+      let canMartabahUlaHufadz = false;
 
       if (isHufadz) {
         const munaqosah =
@@ -550,27 +646,35 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
           munaqosahLatestBySantri.get(masterSantri.id);
         if (munaqosah) {
           const nilaiHufadz = hitungNilaiAkhirHufadz(munaqosah);
-          finalStatus = isMusyarokahHufadz(nilaiHufadz) ? "MUSYAROKAH" : "LULUS";
-          finalAverage = nilaiHufadz;
-          finalNilaiAkumulatif = nilaiHufadz;
-          finalAveragePredikat = {
+          munaqosahNilai = nilaiHufadz;
+          munaqosahStatus = isMusyarokahHufadz(nilaiHufadz) ? "MUSYAROKAH" : "LULUS";
+          munaqosahPredikat = {
             arab: predikatArabHufadz(nilaiHufadz) ?? "",
             indo: predikatIndoHufadz(nilaiHufadz) ?? "",
           };
-          finalCanPrintSyahadah = true;
+          canPrintTahfidz = true;
           finalCanViewIjazah = true;
           juzTeks = munaqosah.juzTeks;
-        } else {
-          finalStatus = "TIDAK_LULUS";
-          finalAverage = 0;
-          finalNilaiAkumulatif = 0;
-          finalAveragePredikat = { arab: "", indo: "" };
-          finalCanPrintSyahadah = false;
-          finalCanViewIjazah = false;
         }
+        const progScore = hasCompleteNilai ? finalNilaiAkumulatif : 0;
+        const tahfidzScore = munaqosahNilai ?? 0;
+        nilaiGabunganHufadz = Math.round(((progScore + tahfidzScore) / 2) * 100) / 100;
+        canMartabahUlaHufadz = Boolean(
+          finalCanPrintSyahadah &&
+            finalStatus === "LULUS" &&
+            canPrintTahfidz &&
+            munaqosahStatus === "LULUS" &&
+            munaqosahNilai !== null,
+        );
       }
 
-      const isUsbuain = !isAkbarnas && effectiveUsbuainMode > 0;
+      const rankingScore = isHufadz
+        ? (nilaiGabunganHufadz ?? 0)
+        : finalNilaiAkumulatif;
+
+      // Hanya program REGULER non-Akbarnas yang digabung ke kategori USBUAIN;
+      // Markaz Hufadz & Turats yang memakai mode 1/2 usbu' tetap di kategorinya sendiri.
+      const isUsbuain = !isAkbarnas && !isTurats && !isHufadz && effectiveUsbuainMode > 0;
 
       return {
         id: masterSantri.id,
@@ -597,6 +701,13 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
         average: finalAverage,
         averagePredikat: finalAveragePredikat,
         nilaiAkumulatif: finalNilaiAkumulatif,
+        munaqosahNilai,
+        munaqosahStatus,
+        munaqosahPredikat,
+        canPrintTahfidz,
+        nilaiGabunganHufadz,
+        canMartabahUlaHufadz,
+        rankingScore,
         isBulanPertamaAkbarnas,
         programKategori: isUsbuain ? "USBUAIN" : ((program as any)?.kategori ?? "REGULER"),
         bulanKe: masterSantri.bulanKe,
@@ -915,19 +1026,24 @@ export async function getCertificateData(id: string) {
     };
   });
 
+  const isTuratsCert = (riwayat.program as any)?.kategori === "TURATS";
+  const isHufadzCert = (riwayat.program as any)?.kategori === "HUFADZ";
   const accumulativeRows = nilaiRows.filter((nilai: any) => typeof nilai.skor === "number" && nilai.masuk_akumulasi);
   const average = calcAkumulatif(
     accumulativeRows.map((nilai: any) => ({ score: Number(nilai.skor), bobot: nilai.bobot }))
   );
-  const status = calculateStatus(riwayat, accumulativeRows.map((nilai: any) => ({ skor: Number(nilai.skor) })), riwayat.program);
+  const status = calculateStatus(
+    { is_tasmi: isHufadzCert ? true : riwayat.is_tasmi },
+    accumulativeRows.map((nilai: any) => ({ skor: Number(nilai.skor) })),
+    riwayat.program,
+  );
 
-  const isTuratsCert = (riwayat.program as any)?.kategori === "TURATS";
   let predikat: { indo: string; arab: string } = isTuratsCert ? getPredikatTurats(Math.round(average)) : getPredikat(Math.round(average));
 
   // Check Martabah Ula
   if (status !== "TIDAK_LULUS" && riwayat.programId && average > 0) {
     const effectiveUsbuainMode = riwayat.jumlah_kolom_usbu ?? riwayat.kelas?.jumlah_kolom_usbu ?? 0;
-    const isUsbuain = !isAkbarnas && effectiveUsbuainMode > 0;
+    const isUsbuain = !isAkbarnas && !isTuratsCert && !isHufadzCert && effectiveUsbuainMode > 0;
     
     const isMartabahUla = await checkMartabahUla(riwayat.programId, riwayat.dufahNama, riwayat.id, isUsbuain);
     if (isMartabahUla) {
@@ -983,7 +1099,11 @@ export async function syncStatusKelulusanByProgramIds(programIds: string[]) {
       prisma.riwayatSantri.update({
         where: { id: riwayat.id },
         data: {
-          status_kelulusan: calculateStatus(riwayat, riwayat.nilaiList, riwayat.program),
+          status_kelulusan: calculateStatus(
+            { is_tasmi: (riwayat.program as any)?.kategori === "HUFADZ" ? true : riwayat.is_tasmi },
+            riwayat.nilaiList,
+            riwayat.program,
+          ),
         },
       }),
     ),
@@ -1162,14 +1282,16 @@ export async function getRiwayatSantriRows(
       }
     }
 
-    const totalMapel = program?.programMapels.length ?? 0;
     const effectiveUsbuainMode2 = riwayat.jumlah_kolom_usbu ?? kelas?.jumlah_kolom_usbu ?? 0;
-    let hasCompleteNilai = Boolean(totalMapel > 0 && program?.programMapels.every((pm: any) => {
+    const requiredMapels2 = getRequiredProgramMapels(program?.programMapels);
+    const isHufadzHist = (program as any)?.kategori === "HUFADZ";
+    const isTuratsHist = (program as any)?.kategori === "TURATS";
+    let hasCompleteNilai = Boolean(requiredMapels2.length > 0 && requiredMapels2.every((pm: any) => {
       const n = nilaiList.find((nl: any) => nl.mapelId === pm.mapelId);
       if (!n) return false;
       const m = pm.mapel;
       if (m?.jumlah_tes === 1) return n.nilaiAkhir !== null;
-      // Usbuain modes
+      // Usbuain / custom column modes
       if (effectiveUsbuainMode2 === 1 && m?.jumlah_tes === 3) return n.nilaiNihai !== null;
       if (effectiveUsbuainMode2 === 2 && m?.jumlah_tes === 3) return n.nilaiUsbu1 !== null && n.nilaiUsbu2 !== null;
       // Normal
@@ -1181,7 +1303,7 @@ export async function getRiwayatSantriRows(
       return pm.mapel.masuk_akumulasi !== false;
     });
     let status = calculateStatus(
-      { is_tasmi: riwayat.is_tasmi },
+      { is_tasmi: isHufadzHist ? true : riwayat.is_tasmi },
       accumulativeNilai.map((n: any) => ({ skor: n.nilaiAkhir || 0 })),
       program,
     );
@@ -1211,7 +1333,7 @@ export async function getRiwayatSantriRows(
         .sort((a: any, b: any) => getDufahNum(b.dufahNama) - getDufahNum(a.dufahNama))[0];
       if (prev) {
         const gabungan = calcAkbarnasGabungan([...(prev.nilaiList || []), ...(riwayat.nilaiList || [])]);
-        const gabRows = (program?.programMapels || []).map((pm: any) => {
+        const gabRows = requiredMapels2.map((pm: any) => {
           const avg = gabungan.get(pm.mapelId) ?? null;
           const currRec = (riwayat.nilaiList || []).find((n: any) => n.mapelId === pm.mapelId);
           const prevRec = (prev.nilaiList || []).find((n: any) => n.mapelId === pm.mapelId);
@@ -1221,7 +1343,7 @@ export async function getRiwayatSantriRows(
             masukAkumulasi: pm.mapel?.masuk_akumulasi !== false,
           };
         });
-        const gabComplete = totalMapel > 0 && gabRows.every((r: any) => r.skor !== null);
+        const gabComplete = requiredMapels2.length > 0 && gabRows.every((r: any) => r.skor !== null);
         const gabStatus = calculateStatus(
           { is_tasmi: riwayat.is_tasmi },
           gabRows.filter((r: any) => r.masukAkumulasi).map((r: any) => ({ skor: r.skor })),
@@ -1272,7 +1394,7 @@ export async function getRiwayatSantriRows(
       programNama: program?.nama_indo ?? "Belum diatur",
       programId: program?.id ?? null,
       programKategori: program?.kategori ?? "REGULER",
-      isUsbuain: (riwayat.jumlah_kolom_usbu ?? kelas?.jumlah_kolom_usbu ?? 0) > 0,
+      isUsbuain: !isAkbarnas && !isTuratsHist && !isHufadzHist && (riwayat.jumlah_kolom_usbu ?? kelas?.jumlah_kolom_usbu ?? 0) > 0,
       kelasNama: kelas?.nama ?? "-",
       kelasId: kelas?.id ?? null,
       statusKelulusan: program && hasCompleteNilai ? status : "BELUM_LENGKAP",

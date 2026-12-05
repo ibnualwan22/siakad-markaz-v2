@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import "./xb-tabriz.css";
 import {
@@ -65,6 +65,8 @@ export const NON_KELAS_PRINT_CSS = `
       width: ${NON_KELAS_W_MM}mm !important;
       height: ${NON_KELAS_H_MM}mm !important;
       overflow: hidden !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
 
     .no-print,
@@ -167,6 +169,7 @@ export default function SyahadahNonKelasStage({
   onFieldDragEnd?: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const svgUid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const dragRef = useRef<{
     key: string;
     startX: number;
@@ -246,6 +249,7 @@ export default function SyahadahNonKelasStage({
 
     if (meta.kind === "qr") {
       const effectiveUrl = qrUrl || "https://markazarabiyah.site/preview";
+      const qrGradId = `cacQrGold-${svgUid}-${meta.key}`;
       return (
         <div
           key={meta.key}
@@ -257,37 +261,60 @@ export default function SyahadahNonKelasStage({
             transform: "translate(-50%, -50%)",
             width: `${maxWMm}mm`,
             height: `${maxWMm}mm`,
+            zIndex: 5,
           }}
         >
           {badge && (
             <span className="nonkelas-field-badge no-print">{badge}</span>
           )}
-          <div
-            style={{
-              width: "100%",
-              height: "100%",
-              background:
-                "linear-gradient(135deg, #a67c32 0%, #c8a24b 50%, #dfca6e 100%)",
-              padding: "4.5%",
-              borderRadius: "10%",
-              WebkitPrintColorAdjust: "exact",
-              printColorAdjust: "exact",
-              boxSizing: "border-box",
-            }}
-          >
-            <div
+          <div className="relative w-full h-full">
+            {/* Bingkai emas + latar putih dirender sebagai vektor SVG murni agar
+                selalu ikut tercetak meskipun opsi Background Graphics di browser mati */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
               style={{
+                position: "absolute",
+                inset: 0,
                 width: "100%",
                 height: "100%",
-                background: "#ffffff",
-                padding: "4.5%",
-                borderRadius: "6%",
-                boxSizing: "border-box",
+                display: "block",
+              }}
+            >
+              <defs>
+                <linearGradient id={qrGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#a67c32" />
+                  <stop offset="50%" stopColor="#c8a24b" />
+                  <stop offset="100%" stopColor="#dfca6e" />
+                </linearGradient>
+              </defs>
+              <rect
+                x="0"
+                y="0"
+                width="100"
+                height="100"
+                rx="10"
+                ry="10"
+                fill={`url(#${qrGradId})`}
+              />
+              <rect
+                x="4.5"
+                y="4.5"
+                width="91"
+                height="91"
+                rx="6"
+                ry="6"
+                fill="#ffffff"
+              />
+            </svg>
+            <div
+              style={{
+                position: "absolute",
+                inset: "9%",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                WebkitPrintColorAdjust: "exact",
-                printColorAdjust: "exact",
               }}
             >
               <QRCodeSVG
@@ -378,8 +405,24 @@ export default function SyahadahNonKelasStage({
     const isCustomColor = Boolean(cfg.color && cfg.color !== "#b3823c");
     const useGoldGradient = Boolean(meta.goldGradient && !isCustomColor);
 
+    // Untuk field coverBox (tanggal CAC di atas desain pre-printed yang terlanjur tercetak),
+    // pakai plakat gelap pekat (#23201d, senada bingkai & panel kiri CAC) berbingkai emas
+    // sebagai vektor SVG agar 100% ikut tercetak dan mampu menutup tulisan hitam lama.
+    const isLegacyDarkOnCover =
+      !cfg.color ||
+      ["#1a1815", "#000000", "#1a1a1a", "#1e293b"].includes(
+        cfg.color.trim().toLowerCase(),
+      );
+    const resolvedTextColor = meta.coverBox
+      ? isLegacyDarkOnCover
+        ? "#f2df9e"
+        : cfg.color || "#f2df9e"
+      : cfg.color || "#000000";
+    const coverGradId = `cacCoverGold-${svgUid}-${meta.key}`;
+
     const spanStyle: React.CSSProperties = {
       display: "inline-block",
+      position: "relative",
       width: meta.multiline ? "100%" : "auto",
       direction,
       fontFamily: family,
@@ -388,7 +431,7 @@ export default function SyahadahNonKelasStage({
         meta.key === "predikatMustawa"
           ? 1.25
           : meta.multiline
-            ? 1.45
+            ? 1.4
             : 1.25,
       fontWeight: meta.key === "predikatMustawa" ? 800 : meta.bold ? 700 : undefined,
       letterSpacing: meta.key === "predikatMustawa" ? "0.02em" : undefined,
@@ -396,9 +439,7 @@ export default function SyahadahNonKelasStage({
       textAlign,
       ...(meta.coverBox
         ? {
-            backgroundColor: "#ffffff",
-            padding: "1.5mm 3mm",
-            borderRadius: "1mm",
+            padding: "2.2mm 4.5mm",
             boxSizing: "border-box" as const,
             WebkitPrintColorAdjust: "exact" as const,
             printColorAdjust: "exact" as const,
@@ -421,7 +462,7 @@ export default function SyahadahNonKelasStage({
             printColorAdjust: "exact",
           }
         : {
-            color: cfg.color || "#000000",
+            color: resolvedTextColor,
           }),
     };
 
@@ -451,7 +492,47 @@ export default function SyahadahNonKelasStage({
         {badge && (
           <span className="nonkelas-field-badge no-print">{badge}</span>
         )}
-        <span style={spanStyle}>{text}</span>
+        <span style={spanStyle}>
+          {meta.coverBox ? (
+            <>
+              <svg
+                viewBox="0 0 200 60"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  display: "block",
+                  pointerEvents: "none",
+                }}
+              >
+                <defs>
+                  <linearGradient id={coverGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#a67c32" />
+                    <stop offset="50%" stopColor="#c8a24b" />
+                    <stop offset="100%" stopColor="#dfca6e" />
+                  </linearGradient>
+                </defs>
+                <rect
+                  x="1"
+                  y="1"
+                  width="198"
+                  height="58"
+                  rx="6"
+                  ry="6"
+                  fill="#23201d"
+                  stroke={`url(#${coverGradId})`}
+                  strokeWidth="2.2"
+                />
+              </svg>
+              <span style={{ position: "relative", zIndex: 1 }}>{text}</span>
+            </>
+          ) : (
+            text
+          )}
+        </span>
       </div>
     );
   };

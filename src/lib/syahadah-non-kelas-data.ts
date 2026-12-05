@@ -113,17 +113,17 @@ function buildTemplatePayloadWithOverride(
   const baseOffsetY = Number(tpl?.offsetY) || 0;
   const hasOverride = Boolean(
     itemOverride?.fieldPositions &&
-      typeof itemOverride.fieldPositions === "object" &&
-      Object.keys(itemOverride.fieldPositions).length > 0,
+    typeof itemOverride.fieldPositions === "object" &&
+    Object.keys(itemOverride.fieldPositions).length > 0,
   );
   const mergedPositions = hasOverride
     ? {
-        ...baseFieldPositions,
-        ...normalizeNonKelasPositions(
-          programKey,
-          itemOverride.fieldPositions as any,
-        ),
-      }
+      ...baseFieldPositions,
+      ...normalizeNonKelasPositions(
+        programKey,
+        itemOverride.fieldPositions as any,
+      ),
+    }
     : baseFieldPositions;
 
   return {
@@ -429,7 +429,7 @@ export async function getNonKelasDummyData(
       nama: "Ahmad Ibnu Alwan",
       texts: {
         nama: "AHMAD IBNU ALWAN",
-        predikatMustawa: "BI MUSTAWA\nTAHYI'AH LUGHAWIYAH",
+        predikatMustawa: "BI MUSTAWA\nTAHYIAH LUGHAWIYAH",
         tglCetak: `Issued in Pare\n${tglEn}`,
       },
       qrUrl: `${baseUrl}/cac/preview`,
@@ -504,13 +504,13 @@ export async function getNonKelasSinglePrintData(
     const anggota =
       programKey === "lajnah"
         ? await prisma.anggotaLajnah.findUnique({
-            where: { id },
-            include: { santri: { select: { nama: true } } },
-          })
+          where: { id },
+          include: { santri: { select: { nama: true } } },
+        })
         : await prisma.anggotaOsim.findUnique({
-            where: { id },
-            include: { santri: { select: { nama: true } } },
-          });
+          where: { id },
+          include: { santri: { select: { nama: true } } },
+        });
     if (!anggota) return null;
     const itemId = `${programKey}-${anggota.id}`;
     const itemOverride = await prisma.templateCetak.findUnique({
@@ -679,10 +679,10 @@ export async function getNonKelasSinglePrintData(
       );
       const namaMudirIndo = isHufadzAward
         ? (syahadahTpl as any).nama_mudir_hufadz_indo ||
-          (syahadahTpl as any).nama_mudir_hufadz_arab ||
-          "Direktur Markaz Hufadz"
+        (syahadahTpl as any).nama_mudir_hufadz_arab ||
+        "Direktur Markaz Hufadz"
         : (syahadahTpl as any).nama_mudir_turats ||
-          "Ustadz Abdul Wahhab, M.Pd.";
+        "Ustadz Abdul Wahhab, M.Pd.";
       const jabatanMudir = isHufadzAward
         ? "Direktur Markaz Hufadz"
         : (syahadahTpl as any).jabatan_mudir_turats || "Direktur Markaz Turats";

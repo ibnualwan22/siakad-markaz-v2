@@ -86,7 +86,7 @@ export function resolveCacMustawaPredikat(
     .trim();
   if (!norm) return "";
   if (norm.includes("shifr") || norm.includes("sifr")) {
-    return "BI MUSTAWA\nTAHYI'AH LUGHAWIYAH";
+    return "BI MUSTAWA\nTAHYIAH LUGHAWIYAH";
   }
   if (norm.includes("idad awal")) {
     return "BI MUSTAWA\nKIFAYAH ULA";
@@ -244,7 +244,7 @@ export function defaultNonKelasPositions(
       return {
         nama: { x: 50, y: 46, fontSize: 34, align: "center", maxWidth: 78, color: "#b3823c", fontFamily: "Inter" },
         predikatMustawa: { x: 66, y: 55, fontSize: 11, align: "center", maxWidth: 30, color: "#b3823c", fontFamily: "Poppins" },
-        tglCetak: { x: 88, y: 74, fontSize: 10, align: "center", maxWidth: 16, color: "#1a1815", fontFamily: "Inter" },
+        tglCetak: { x: 88, y: 74, fontSize: 10, align: "center", maxWidth: 16, color: "#f2df9e", fontFamily: "Inter" },
         qr: { x: 13.8, y: 51, fontSize: 12, maxWidth: 11.5 },
       };
     case "martabah-arabiyah":

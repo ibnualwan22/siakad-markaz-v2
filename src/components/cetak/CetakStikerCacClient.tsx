@@ -399,31 +399,63 @@ export default function CetakStikerCacClient({
                         }}
                       >
                         <div
+                          className="relative"
                           style={{
                             width: `${qrSizeMm}mm`,
                             height: `${qrSizeMm}mm`,
-                            background:
-                              "linear-gradient(135deg, #a67c32 0%, #c8a24b 50%, #dfca6e 100%)",
-                            padding: "4.5%",
-                            borderRadius: "10%",
-                            boxSizing: "border-box",
-                            WebkitPrintColorAdjust: "exact",
-                            printColorAdjust: "exact",
                           }}
                         >
-                          <div
+                          <svg
+                            viewBox="0 0 100 100"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
                             style={{
+                              position: "absolute",
+                              inset: 0,
                               width: "100%",
                               height: "100%",
-                              background: "#ffffff",
-                              padding: "4.5%",
-                              borderRadius: "6%",
-                              boxSizing: "border-box",
+                              display: "block",
+                            }}
+                          >
+                            <defs>
+                              <linearGradient
+                                id={`stikerQrGold-${idx}`}
+                                x1="0%"
+                                y1="0%"
+                                x2="100%"
+                                y2="100%"
+                              >
+                                <stop offset="0%" stopColor="#a67c32" />
+                                <stop offset="50%" stopColor="#c8a24b" />
+                                <stop offset="100%" stopColor="#dfca6e" />
+                              </linearGradient>
+                            </defs>
+                            <rect
+                              x="0"
+                              y="0"
+                              width="100"
+                              height="100"
+                              rx="10"
+                              ry="10"
+                              fill={`url(#stikerQrGold-${idx})`}
+                            />
+                            <rect
+                              x="4.5"
+                              y="4.5"
+                              width="91"
+                              height="91"
+                              rx="6"
+                              ry="6"
+                              fill="#ffffff"
+                            />
+                          </svg>
+                          <div
+                            style={{
+                              position: "absolute",
+                              inset: "9%",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
-                              WebkitPrintColorAdjust: "exact",
-                              printColorAdjust: "exact",
                             }}
                           >
                             <QRCodeSVG

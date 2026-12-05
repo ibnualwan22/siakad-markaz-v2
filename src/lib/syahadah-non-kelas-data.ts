@@ -16,6 +16,7 @@ import {
 import { getActiveDufahName } from "@/lib/absensi";
 import { getBaseUrl } from "@/lib/base-url";
 import { formatJuzTeks } from "@/lib/nadi-hufadz";
+import { compareMartabahUlaHufadz } from "@/lib/munaqosah-hufadz";
 import {
   resolveTadribFununMinHadir,
   templateProgramKey as tadribProgramKey,
@@ -149,8 +150,8 @@ function buildTemplatePayload(programKey: string, tpl: any) {
 
 /** Hitung pemenang Martabah Ula (1 santri terbaik per program di cohort aktif).
  *  - Non-Hufadz: tertinggi berdasarkan nilai program (`average`).
- *  - Markaz Hufadz: wajib LULUS Program & LULUS Munaqosah, tertinggi berdasarkan
- *    nilai gabungan 50:50 (`nilaiGabunganHufadz`). */
+ *  - Markaz Hufadz: wajib LULUS Program & LULUS Munaqosah; prioritas capaian
+ *    juz baru duf'ah aktif terbanyak, lalu nilai gabungan 50:50 tertinggi. */
 async function getMartabahTopSantri() {
   const allRows = await getDashboardSantriRows();
   const completed = allRows.filter((s: any) => {
@@ -169,9 +170,10 @@ async function getMartabahTopSantri() {
   const tops: any[] = [];
   for (const list of byProgram.values()) {
     list.sort((a: any, b: any) => {
-      const sa = a.programKategori === "HUFADZ" ? (a.nilaiGabunganHufadz ?? 0) : a.average;
-      const sb = b.programKategori === "HUFADZ" ? (b.nilaiGabunganHufadz ?? 0) : b.average;
-      return sb - sa;
+      if (a.programKategori === "HUFADZ" || b.programKategori === "HUFADZ") {
+        return compareMartabahUlaHufadz(a, b);
+      }
+      return b.average - a.average;
     });
     if (list.length > 0) tops.push(list[0]);
   }

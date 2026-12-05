@@ -62,6 +62,83 @@ export function toArabDigits(s: string | number): string {
   return String(s).replace(/[0-9]/g, (d) => ARAB_DIGITS[Number(d)]);
 }
 
+const LATIN_FROM_ARAB: Record<string, string> = {
+  "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+  "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+};
+
+/** Parse teks daftar juz (mis. "1, 2, 30" atau "٣٠،٢٩،١") menjadi Set token juz unik. */
+export function parseJuzSet(juzTeks: string | null | undefined): Set<string> {
+  const result = new Set<string>();
+  if (!juzTeks) return result;
+  const normalized = String(juzTeks).replace(/[٠-٩]/g, (ch) => LATIN_FROM_ARAB[ch] ?? ch);
+  for (const raw of normalized.split(/[،,;]+/)) {
+    const cleaned = raw.replace(/^(?:juz|الجزء)\s*/i, "").trim();
+    if (!cleaned) continue;
+    const numMatch = cleaned.match(/^\d+$/);
+    result.add(numMatch ? String(parseInt(cleaned, 10)) : cleaned.toLowerCase());
+  }
+  return result;
+}
+
+function parseDufahNumber(dufahNama: string | null | undefined): number | null {
+  const m = String(dufahNama || "").match(/\d+/);
+  return m ? parseInt(m[0], 10) : null;
+}
+
+/**
+ * Hitung capaian juz BARU pada munaqosah duf'ah aktif saja:
+ * - Ambil semua juz unik dari `current.juzTeks`.
+ * - Kurangi juz yang sudah pernah diselesaikan pada munaqosah duf'ah sebelumnya
+ *   (nomor duf'ah lebih kecil, atau tanggal lebih awal jika nomor duf'ah tidak ada).
+ */
+export function hitungCapaianJuzDufah(
+  current: { juzTeks?: string | null; dufahNama?: string | null; tanggal?: Date | string | null },
+  allSantriMunaqosahs: Array<{ juzTeks?: string | null; dufahNama?: string | null; tanggal?: Date | string | null }>,
+): number {
+  const currentSet = parseJuzSet(current.juzTeks);
+  if (currentSet.size === 0) return 0;
+
+  const currNum = parseDufahNumber(current.dufahNama);
+  const currTime = current.tanggal ? new Date(current.tanggal).getTime() : NaN;
+
+  const prevSet = new Set<string>();
+  for (const m of allSantriMunaqosahs) {
+    if (m.dufahNama && current.dufahNama && m.dufahNama === current.dufahNama) continue;
+    const mNum = parseDufahNumber(m.dufahNama);
+    let isBefore = false;
+    if (currNum !== null && mNum !== null) {
+      isBefore = mNum < currNum;
+    } else if (!Number.isNaN(currTime) && m.tanggal) {
+      const mTime = new Date(m.tanggal).getTime();
+      isBefore = !Number.isNaN(mTime) && mTime < currTime;
+    }
+    if (isBefore) {
+      for (const j of parseJuzSet(m.juzTeks)) prevSet.add(j);
+    }
+  }
+
+  let count = 0;
+  for (const j of currentSet) {
+    if (!prevSet.has(j)) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Comparator penentuan Martabah Ula Markaz Hufadz (terbaik dulu):
+ * 1. Capaian juz duf'ah aktif terbanyak (`capaianJuzHufadz`)
+ * 2. Nilai gabungan 50:50 Program + Munaqosah tertinggi (`nilaiGabunganHufadz`)
+ */
+export function compareMartabahUlaHufadz(
+  a: { capaianJuzHufadz?: number | null; nilaiGabunganHufadz?: number | null },
+  b: { capaianJuzHufadz?: number | null; nilaiGabunganHufadz?: number | null },
+): number {
+  const juzDiff = (b.capaianJuzHufadz ?? 0) - (a.capaianJuzHufadz ?? 0);
+  if (juzDiff !== 0) return juzDiff;
+  return (b.nilaiGabunganHufadz ?? 0) - (a.nilaiGabunganHufadz ?? 0);
+}
+
 const BULAN_ARAB = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",

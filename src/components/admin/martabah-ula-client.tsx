@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { Crown, Trophy } from "lucide-react";
+import { compareMartabahUlaHufadz } from "@/lib/munaqosah-hufadz";
 
 type MartabahUlaRow = {
   id: string; // santriId
@@ -12,6 +13,7 @@ type MartabahUlaRow = {
   average: number;
   nilaiAkumulatif?: number;
   munaqosahNilai?: number | null;
+  capaianJuzHufadz?: number | null;
   nilaiGabunganHufadz?: number | null;
   canMartabahUlaHufadz?: boolean;
   averagePredikat: { indo: string; arab: string };
@@ -21,6 +23,7 @@ type MartabahUlaRow = {
   riwayatId: string;
   lokasi: string;
   programKategori?: string;
+  juzTeks?: string | null;
 };
 
 function computeMartabahUla(rows: MartabahUlaRow[], isHufadzMode = false) {
@@ -33,6 +36,9 @@ function computeMartabahUla(rows: MartabahUlaRow[], isHufadzMode = false) {
   const scoreOf = (s: MartabahUlaRow) =>
     isHufadzMode ? (s.nilaiGabunganHufadz ?? 0) : s.average;
 
+  const compareRows = (a: MartabahUlaRow, b: MartabahUlaRow) =>
+    isHufadzMode ? compareMartabahUlaHufadz(a, b) : scoreOf(b) - scoreOf(a);
+
   const byProgram = new Map<string, MartabahUlaRow[]>();
   for (const santri of completed) {
     if (!byProgram.has(santri.programId)) {
@@ -43,7 +49,7 @@ function computeMartabahUla(rows: MartabahUlaRow[], isHufadzMode = false) {
 
   const topStudents: MartabahUlaRow[] = [];
   for (const [, students] of byProgram.entries()) {
-    students.sort((a, b) => scoreOf(b) - scoreOf(a));
+    students.sort(compareRows);
     if (students.length > 0) {
       topStudents.push(students[0]);
     }
@@ -54,7 +60,7 @@ function computeMartabahUla(rows: MartabahUlaRow[], isHufadzMode = false) {
   let globalTopId: string | null = null;
   if (sorted.length > 0) {
     const highest = sorted.reduce(
-      (best, curr) => (scoreOf(curr) > scoreOf(best) ? curr : best),
+      (best, curr) => (compareRows(curr, best) < 0 ? curr : best),
       sorted[0],
     );
     globalTopId = highest.id;
@@ -145,9 +151,14 @@ function MartabahUlaTable({
                       {(isHufadz ? (santri.nilaiGabunganHufadz ?? 0) : santri.average).toFixed(2)}
                     </span>
                     {isHufadz && (
-                      <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                        Program: {santri.average.toFixed(2)} · Munaqosah:{" "}
-                        {(santri.munaqosahNilai ?? 0).toFixed(2)}
+                      <div className="mt-1 flex flex-col items-center gap-0.5">
+                        <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700 ring-1 ring-teal-200">
+                          Capaian Duf&apos;ah Ini: {santri.capaianJuzHufadz ?? 0} Juz
+                        </span>
+                        <div className="text-[11px] text-[var(--color-text-muted)]">
+                          Program: {santri.average.toFixed(2)} · Munaqosah:{" "}
+                          {(santri.munaqosahNilai ?? 0).toFixed(2)}
+                        </div>
                       </div>
                     )}
                   </td>
@@ -298,7 +309,7 @@ export function MartabahUlaClient({
         <div className="mb-6 flex flex-col gap-2">
           <h2 className="text-2xl font-bold text-[var(--color-text)]">Peraih Martabah Ula — Markaz Hufadz</h2>
           <p className="text-sm text-[var(--color-text-muted)] max-w-2xl">
-            Daftar santri Markaz Hufadz dengan nilai gabungan tertinggi (50% Nilai Program + 50% Nilai Munaqosah, wajib lulus keduanya) per level program. Penghargaan memakai desain Turats dengan nama &amp; TTD Mudir Hufadz (tanpa CAC).
+            Daftar santri Markaz Hufadz peraih Martabah Ula (wajib lulus Program &amp; Munaqosah; prioritas capaian juz duf&apos;ah ini terbanyak lalu nilai gabungan 50:50 tertinggi) per level program. Penghargaan memakai desain Turats dengan nama &amp; TTD Mudir Hufadz (tanpa CAC).
           </p>
         </div>
         <MartabahUlaTable

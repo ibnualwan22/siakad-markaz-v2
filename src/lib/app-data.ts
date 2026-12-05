@@ -7,6 +7,8 @@ import { getActiveDufahName } from "@/lib/absensi";
 import { calcAkbarnasGabungan, calcAkbarnasMapelAverage, calcAkumulatif, calcMapelNilaiAkhir, calcMapelNilaiAkhirUsbuain2, applyNilaiTambahan } from "@/lib/grade-calculator";
 import {
   hitungNilaiAkhir as hitungNilaiAkhirHufadz,
+  hitungCapaianJuzDufah,
+  compareMartabahUlaHufadz,
   isMusyarokah as isMusyarokahHufadz,
   predikatArab as predikatArabHufadz,
   predikatIndo as predikatIndoHufadz,
@@ -173,10 +175,12 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     evalList = await mergeAkbarnasNilaiPerSantri(riwayatList);
   }
 
-  // Untuk cohort Markaz Hufadz, penentuan Martabah Ula memakai nilai gabungan 50:50
-  // (50% Nilai Program + 50% Nilai Munaqosah, wajib lulus keduanya).
+  // Untuk cohort Markaz Hufadz, penentuan Martabah Ula memakai prioritas:
+  // 1) Capaian juz baru duf'ah aktif terbanyak, 2) Nilai gabungan 50:50 tertinggi
+  // (wajib lulus Program & Munaqosah).
   const munaqosahByKey = new Map<string, any>();
   const munaqosahLatestBySantri = new Map<string, any>();
+  const munaqosahListBySantri = new Map<string, any[]>();
   if (isHufadzCohort) {
     const santriIds = [...new Set(evalList.map((r: any) => r.santriId))];
     const munaqosahList = await prisma.munaqosahHufadz.findMany({
@@ -189,10 +193,15 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
       if (!munaqosahLatestBySantri.has(m.santriId)) {
         munaqosahLatestBySantri.set(m.santriId, m);
       }
+      if (!munaqosahListBySantri.has(m.santriId)) {
+        munaqosahListBySantri.set(m.santriId, []);
+      }
+      munaqosahListBySantri.get(m.santriId)!.push(m);
     }
   }
 
   let highestAverage = -1;
+  let bestHufadz: { riwayatId: string; capaianJuzHufadz: number; nilaiGabunganHufadz: number } | null = null;
   let topRiwayatId: string | null = null;
 
   for (const riwayat of evalList) {
@@ -252,7 +261,6 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
     }
 
     const avg = calcAkumulatif(accItems);
-    let scoreForRanking = avg;
 
     if (isHufadzRow) {
       const munaqosah =
@@ -261,11 +269,22 @@ async function checkMartabahUla(programId: string, dufahNama: string, riwayatId:
       if (!munaqosah) continue;
       const nilaiTahfidz = hitungNilaiAkhirHufadz(munaqosah);
       if (isMusyarokahHufadz(nilaiTahfidz)) continue;
-      scoreForRanking = Math.round(((avg + nilaiTahfidz) / 2) * 100) / 100;
-    }
-
-    if (scoreForRanking > highestAverage) {
-      highestAverage = scoreForRanking;
+      const gab5050 = Math.round(((avg + nilaiTahfidz) / 2) * 100) / 100;
+      const capaianJuz = hitungCapaianJuzDufah(
+        munaqosah,
+        munaqosahListBySantri.get(riwayat.santriId) ?? [],
+      );
+      const candidate = {
+        riwayatId: riwayat.id,
+        capaianJuzHufadz: capaianJuz,
+        nilaiGabunganHufadz: gab5050,
+      };
+      if (!bestHufadz || compareMartabahUlaHufadz(candidate, bestHufadz) < 0) {
+        bestHufadz = candidate;
+        topRiwayatId = riwayat.id;
+      }
+    } else if (avg > highestAverage) {
+      highestAverage = avg;
       topRiwayatId = riwayat.id;
     }
   }
@@ -408,10 +427,13 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
 
   const munaqosahByKey = new Map<string, (typeof munaqosahList)[0]>();
   const munaqosahLatestBySantri = new Map<string, (typeof munaqosahList)[0]>();
+  const munaqosahListBySantri = new Map<string, Array<(typeof munaqosahList)[0]>>();
   for (const m of munaqosahList) {
     const key = `${m.santriId}_${m.dufahNama}`;
     if (!munaqosahByKey.has(key)) munaqosahByKey.set(key, m);
     if (!munaqosahLatestBySantri.has(m.santriId)) munaqosahLatestBySantri.set(m.santriId, m);
+    if (!munaqosahListBySantri.has(m.santriId)) munaqosahListBySantri.set(m.santriId, []);
+    munaqosahListBySantri.get(m.santriId)!.push(m);
   }
 
   let riwayatList = [...initialRiwayatList];
@@ -634,6 +656,7 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
       let munaqosahPredikat: { arab: string; indo: string } | null = null;
       let canPrintTahfidz = false;
       let juzTeks: string | null = null;
+      let capaianJuzHufadz: number | null = null;
       let nilaiGabunganHufadz: number | null = null;
       let canMartabahUlaHufadz = false;
 
@@ -655,6 +678,10 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
           canPrintTahfidz = true;
           finalCanViewIjazah = true;
           juzTeks = munaqosah.juzTeks;
+          capaianJuzHufadz = hitungCapaianJuzDufah(
+            munaqosah,
+            munaqosahListBySantri.get(masterSantri.id) ?? [],
+          );
         }
         const progScore = hasCompleteNilai ? finalNilaiAkumulatif : 0;
         const tahfidzScore = munaqosahNilai ?? 0;
@@ -705,6 +732,7 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
         munaqosahStatus,
         munaqosahPredikat,
         canPrintTahfidz,
+        capaianJuzHufadz,
         nilaiGabunganHufadz,
         canMartabahUlaHufadz,
         rankingScore,

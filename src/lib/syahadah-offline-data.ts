@@ -27,6 +27,7 @@ import {
 import {
   MUNAQOSAH_NILAI_FIELDS,
   hitungNilaiAkhir as hitungNilaiAkhirHufadz,
+  compareMartabahUlaHufadz,
   isMusyarokah as isMusyarokahHufadz,
   predikatArab as predikatArabHufadz,
   toArabDigits,
@@ -375,7 +376,8 @@ export async function getOfflinePrintData(
         skor === null || skor === undefined ? "" : formatAngkaArab(skor);
     }
 
-    // Khusus Syahadah Program Hufadz: cek pemenang Martabah Ula 50:50
+    // Khusus Syahadah Program Hufadz: cek pemenang Martabah Ula
+    // (prioritas capaian juz duf'ah aktif terbanyak, lalu nilai gabungan 50:50)
     if (lembaga === "HUFADZ" && !isMusyarokah && cert.program?.id) {
       const dashRows = await getDashboardSantriRows();
       const candidates = dashRows
@@ -386,10 +388,7 @@ export async function getOfflinePrintData(
             r.canMartabahUlaHufadz &&
             (r.nilaiGabunganHufadz ?? 0) > 0,
         )
-        .sort(
-          (a: any, b: any) =>
-            (b.nilaiGabunganHufadz ?? 0) - (a.nilaiGabunganHufadz ?? 0),
-        );
+        .sort(compareMartabahUlaHufadz);
       if (candidates[0]?.riwayatId === riwayatId) {
         taqdir = "الامتياز مع مرتبة الشرف الأولى";
       }
@@ -1056,7 +1055,8 @@ export async function getBulkOfflinePrintData(params: {
 
   // Hitung pemenang Martabah Ula (peringkat #1 LULUS per program di cohort aktif)
   // - Non-Hufadz: tertinggi berdasarkan nilaiAkumulatif program.
-  // - Hufadz: wajib LULUS Program & LULUS Munaqosah, tertinggi berdasarkan nilai gabungan 50:50.
+  // - Hufadz: wajib LULUS Program & LULUS Munaqosah; prioritas capaian juz
+  //   duf'ah aktif terbanyak lalu nilai gabungan 50:50 tertinggi.
   const martabahWinnerByProgram = new Map<string, string>();
   const lulusByProgram = new Map<string, any[]>();
   for (const r of activeRows) {
@@ -1067,6 +1067,7 @@ export async function getBulkOfflinePrintData(params: {
         if (!lulusByProgram.has(r.programId)) lulusByProgram.set(r.programId, []);
         lulusByProgram.get(r.programId)!.push({
           ...r,
+          _isHufadzMartabah: true,
           _martabahScore: r.nilaiGabunganHufadz ?? 0,
         });
       }
@@ -1078,12 +1079,17 @@ export async function getBulkOfflinePrintData(params: {
       if (!lulusByProgram.has(r.programId)) lulusByProgram.set(r.programId, []);
       lulusByProgram.get(r.programId)!.push({
         ...r,
+        _isHufadzMartabah: false,
         _martabahScore: r.nilaiAkumulatif,
       });
     }
   }
   for (const [progKey, list] of lulusByProgram.entries()) {
-    list.sort((a, b) => b._martabahScore - a._martabahScore);
+    list.sort((a, b) =>
+      a._isHufadzMartabah
+        ? compareMartabahUlaHufadz(a, b)
+        : b._martabahScore - a._martabahScore,
+    );
     if (list[0]?.riwayatId) {
       martabahWinnerByProgram.set(progKey, list[0].riwayatId);
     }

@@ -760,7 +760,7 @@ export default function CetakBulkNonKelasClient({
                 {isCacOnly
                   ? cetakDenganDesain
                     ? "CAC Dengan Desain: background template AKAN ikut tercetak"
-                    : "CAC Tanpa Desain (Pre-Printed): hanya Nama Lengkap, No. Seri, & QR"
+                    : "CAC Tanpa Desain (Pre-Printed): hanya Nama Lengkap, Tanggal, & QR"
                   : cetakDenganDesain
                     ? "Desain background AKAN ikut tercetak"
                     : "Tanpa desain (Pre-Printed: hanya teks/QR/TTD)"}{" "}
@@ -822,6 +822,17 @@ export default function CetakBulkNonKelasClient({
               />
               <span>Offset printer</span>
             </label>
+
+            {(isCacOnly || hasCacItems) && (
+              <a
+                href="/cetak-non-kelas/stiker-cac"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                🏷️ Stiker QR &amp; Tgl CAC
+              </a>
+            )}
 
             <button
               type="button"

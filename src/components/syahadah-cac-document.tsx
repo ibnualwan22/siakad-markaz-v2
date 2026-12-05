@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { LayoutData, LayoutElementKey, getDefaultLayout } from "@/lib/syahadah-layout";
 import NamaSyahadahWrap from "@/components/nama-syahadah-wrap";
@@ -67,26 +67,7 @@ function elProps(
 
 export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedElement, onSelectElement, hideBackgroundOnPrint = false }: SyahadahDocumentProps) {
   const lo = layout || getDefaultLayout();
-  const [serialNumber, setSerialNumber] = useState<string>("Sedang mengambil serial...");
   const namaFontSize = lo.namaSantri.fontSize ?? 40;
-
-  // Fetch the CAC serial number dynamically to get the current serial number 
-  useEffect(() => {
-    async function fetchSerial() {
-      try {
-        const res = await fetch(`/api/admin/cac-serial?riwayatId=${data.riwayatSantri.id}`);
-        if (res.ok) {
-          const result = await res.json();
-          setSerialNumber(result.serialNumber);
-        } else {
-          setSerialNumber("Gagal mengambil Serial");
-        }
-      } catch (err) {
-        setSerialNumber("Gagal mengambil Serial");
-      }
-    }
-    fetchSerial();
-  }, [data.riwayatSantri.id]);
 
   return (
     <div className="container-syahadah print:block print:min-h-0 mx-auto mb-12" style={{ pageBreakAfter: "always" }}>
@@ -145,24 +126,6 @@ export function SyahadahCacDocument({ qrUrl, data, layout, editorMode, selectedE
             alignItems: "center"
           }}
         >
-          {/* Serial Number (Reusing elemen teksPeriode as Serial) */}
-          <div
-            {...elProps("teksPeriode", editorMode, selectedElement, onSelectElement, "No. Seri CAC")}
-            style={{
-              fontSize: "14pt",
-              fontWeight: 600,
-              color: "#333",
-              textAlign: "center",
-              marginBottom: "3mm",
-              marginTop: "1mm",
-              transform: `translate(${lo.teksPeriode.offsetX}mm, ${lo.teksPeriode.offsetY}mm)`,
-            }}
-          >
-            {serialNumber}
-          </div>
-
-          {/* Paragraf Pembuka dihapus */}
-
           {/* Nama Santri */}
           <div
             {...elProps("namaSantri", editorMode, selectedElement, onSelectElement, "Nama Santri")}

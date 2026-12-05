@@ -37,6 +37,14 @@ export default async function MartabahUlaPage() {
           >
             Cetak Bulk CAC
           </Link>
+          <a
+            href="/cetak-non-kelas/stiker-cac?from=martabah"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-300 px-4 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 shadow-sm"
+          >
+            🏷️ Cetak Stiker QR &amp; Tgl CAC
+          </a>
         </div>
       </div>
 

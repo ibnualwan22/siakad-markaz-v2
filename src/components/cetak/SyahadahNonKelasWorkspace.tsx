@@ -526,7 +526,7 @@ export default function SyahadahNonKelasWorkspace({
             {cetakDenganDesain
               ? `Mode Dengan Desain: background desain AKAN ikut tercetak. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
               : isCac
-                ? `Mode Tanpa Desain (Pre-Printed): background TIDAK ikut tercetak — hanya Nama Lengkap, No. Seri, & QR. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
+                ? `Mode Tanpa Desain (Pre-Printed): background TIDAK ikut tercetak — hanya Nama Lengkap, Tanggal, & QR. Pastikan skala 100%, kertas F4 Landscape (${NON_KELAS_W_MM}×${NON_KELAS_H_MM}mm).`
                 : `Mode Tanpa Desain (Pre-Printed): background desain TIDAK ikut tercetak (hanya teks/QR/TTD).`}
           </span>
           <div className="flex items-center gap-2">

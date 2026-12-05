@@ -27,6 +27,7 @@ import {
   NON_KELAS_KEY_MARTABAH_ARABIYAH,
   NON_KELAS_KEY_MARTABAH_TURATS,
   defaultFallbackBackgroundForNonKelas,
+  formatTanggalInggrisDariIndo,
   nonKelasItemOverrideKey,
   normalizeNonKelasPositions,
   type NonKelasFieldCfg,
@@ -401,14 +402,15 @@ export async function getNonKelasDummyData(
   }
 
   if (programKey === NON_KELAS_KEY_CAC) {
+    const tglEn = formatTanggalInggrisDariIndo(syahadahTpl.tgl_cetak_indo);
     return {
       id: "dummy-cac",
       programKey,
       jenisLabel: "Sertifikat CAC",
       nama: "Ahmad Ibnu Alwan",
       texts: {
-        serialNumber: `No.:C.AC/MA/${new Date().getFullYear()}/0001`,
         nama: "AHMAD IBNU ALWAN",
+        tglCetak: `Issued in Pare\n${tglEn}`,
       },
       qrUrl: `${baseUrl}/cac/preview`,
       template,
@@ -608,7 +610,8 @@ export async function getNonKelasSinglePrintData(
 
     if (programKey === NON_KELAS_KEY_CAC) {
       const itemId = `cac-${cert.riwayatSantri.id}`;
-      const [serialNumber, itemOverride] = await Promise.all([
+      const [, itemOverride] = await Promise.all([
+        // Tetap pastikan record verifikasi CAC ada di DB agar QR /cac/[id] valid
         ensureCacSerial(cert.riwayatSantri.id, syahadahTpl.tgl_cetak_indo),
         prisma.templateCetak.findUnique({
           where: { programKey: nonKelasItemOverrideKey(itemId) },
@@ -628,8 +631,8 @@ export async function getNonKelasSinglePrintData(
         subtitle: cert.program.nama_indo,
         singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
         texts: {
-          serialNumber,
           nama: (cert.masterSantri?.nama || "-").toUpperCase(),
+          tglCetak: `Issued in Pare\n${formatTanggalInggrisDariIndo(syahadahTpl.tgl_cetak_indo)}`,
         },
         qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
         template: resolvedTpl.template,
@@ -951,7 +954,8 @@ export async function getNonKelasBulkPrintData(
           baseTplRow,
           tplMap.get(nonKelasItemOverrideKey(itemId)),
         );
-        const serialNumber = await ensureCacSerial(
+        // Tetap pastikan record verifikasi CAC ada di DB agar QR /cac/[id] valid
+        await ensureCacSerial(
           cert.riwayatSantri.id,
           syahadahTpl.tgl_cetak_indo,
         );
@@ -961,11 +965,11 @@ export async function getNonKelasBulkPrintData(
           group: "Penghargaan",
           jenisLabel: "Sertifikat CAC",
           nama: cert.masterSantri?.nama || "-",
-          subtitle: `${serialNumber} · ${cert.program.nama_indo}`,
+          subtitle: cert.program.nama_indo,
           singlePrintHref: `/admin/martabah-ula/${cert.riwayatSantri.id}/cetak-cac`,
           texts: {
-            serialNumber,
             nama: (cert.masterSantri?.nama || "-").toUpperCase(),
+            tglCetak: `Issued in Pare\n${formatTanggalInggrisDariIndo(syahadahTpl.tgl_cetak_indo)}`,
           },
           qrUrl: `${baseUrl}/cac/${cert.riwayatSantri.id}`,
           template: resolvedTpl.template,

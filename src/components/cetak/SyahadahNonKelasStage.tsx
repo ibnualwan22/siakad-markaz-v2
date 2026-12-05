@@ -266,9 +266,10 @@ export default function SyahadahNonKelasStage({
             style={{
               width: "100%",
               height: "100%",
-              background: "linear-gradient(135deg, #b3823c, #d8c568)",
-              padding: "1.4mm",
-              borderRadius: "2.5mm",
+              background:
+                "linear-gradient(135deg, #a67c32 0%, #c8a24b 50%, #dfca6e 100%)",
+              padding: "4.5%",
+              borderRadius: "10%",
               WebkitPrintColorAdjust: "exact",
               printColorAdjust: "exact",
               boxSizing: "border-box",
@@ -279,18 +280,21 @@ export default function SyahadahNonKelasStage({
                 width: "100%",
                 height: "100%",
                 background: "#ffffff",
-                padding: "1.2mm",
-                borderRadius: "1.5mm",
+                padding: "4.5%",
+                borderRadius: "6%",
                 boxSizing: "border-box",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
+                WebkitPrintColorAdjust: "exact",
+                printColorAdjust: "exact",
               }}
             >
               <QRCodeSVG
                 value={effectiveUrl}
                 size={256}
-                fgColor="#b3823c"
+                fgColor="#a67c32"
+                bgColor="#ffffff"
                 level="M"
                 style={{ width: "100%", height: "100%", display: "block" }}
               />
@@ -383,6 +387,16 @@ export default function SyahadahNonKelasStage({
       fontWeight: meta.bold ? 700 : undefined,
       whiteSpace: meta.multiline ? "pre-line" : "nowrap",
       textAlign,
+      ...(meta.coverBox
+        ? {
+            backgroundColor: "#ffffff",
+            padding: "1.5mm 3mm",
+            borderRadius: "1mm",
+            boxSizing: "border-box" as const,
+            WebkitPrintColorAdjust: "exact" as const,
+            printColorAdjust: "exact" as const,
+          }
+        : {}),
       ...(meta.underline
         ? {
             borderBottom: `2px solid ${cfg.color || "#b08527"}`,

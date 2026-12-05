@@ -331,6 +331,14 @@ export function SyahadahNonKelasClient({
           </div>
 
           <div className="flex flex-wrap gap-2 ml-auto">
+            <a
+              href="/cetak-non-kelas/stiker-cac"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 transition hover:border-amber-300 hover:bg-amber-100"
+            >
+              🏷️ Stiker QR &amp; Tgl CAC
+            </a>
             <Link
               href="/admin/syahadah-offline?tab=non-kelas"
               className="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-[var(--color-info)] transition hover:border-blue-300 hover:bg-blue-100"

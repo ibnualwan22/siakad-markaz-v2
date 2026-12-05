@@ -42,8 +42,34 @@ export type NonKelasFieldMeta = {
   multiline?: boolean;
   goldGradient?: boolean;
   underline?: boolean;
+  coverBox?: boolean;
   defaultFontFamily?: string;
 };
+
+const BULAN_INDO_TO_EN: Record<string, string> = {
+  januari: "January",
+  februari: "February",
+  maret: "March",
+  april: "April",
+  mei: "May",
+  juni: "June",
+  juli: "July",
+  agustus: "August",
+  september: "September",
+  oktober: "October",
+  november: "November",
+  desember: "December",
+};
+
+/** Konversi nama bulan Indonesia ke Inggris untuk tanggal cetak CAC ("05 Desember 2026" -> "05 December 2026"). */
+export function formatTanggalInggrisDariIndo(tglIndo: string | null | undefined): string {
+  const raw = (tglIndo || "").trim();
+  if (!raw) return "";
+  return raw.replace(
+    /\b(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b/gi,
+    (m) => BULAN_INDO_TO_EN[m.toLowerCase()] || m,
+  );
+}
 
 export type NonKelasTypeId =
   | "nadi-hufadz"
@@ -125,8 +151,8 @@ export function getNonKelasFieldSchema(programKey: string): NonKelasFieldMeta[] 
       ];
     case "cac":
       return [
-        { key: "serialNumber", label: "No. Seri CAC", kind: "text", direction: "ltr", bold: true, defaultFontFamily: "Inter" },
         { key: "nama", label: "Nama Lengkap", kind: "text", direction: "ltr", bold: true, multiline: true, goldGradient: true, defaultFontFamily: "Inter" },
+        { key: "tglCetak", label: "Tanggal Cetak (Inggris)", kind: "text", direction: "ltr", bold: true, multiline: true, coverBox: true, defaultFontFamily: "Inter" },
         { key: "qr", label: "QR Verifikasi CAC", kind: "qr" },
       ];
     case "martabah-arabiyah":
@@ -183,9 +209,9 @@ export function defaultNonKelasPositions(
       };
     case "cac":
       return {
-        serialNumber: { x: 50, y: 31, fontSize: 14, align: "center", maxWidth: 60, color: "#333333", fontFamily: "Inter" },
         nama: { x: 50, y: 46, fontSize: 34, align: "center", maxWidth: 78, color: "#b3823c", fontFamily: "Inter" },
-        qr: { x: 14, y: 74, fontSize: 12, maxWidth: 10.5 },
+        tglCetak: { x: 88, y: 74, fontSize: 10, align: "center", maxWidth: 16, color: "#1a1815", fontFamily: "Inter" },
+        qr: { x: 13.8, y: 51, fontSize: 12, maxWidth: 11.5 },
       };
     case "martabah-arabiyah":
       return {

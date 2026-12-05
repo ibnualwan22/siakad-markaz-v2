@@ -213,7 +213,7 @@ export function SyahadahMartabahDocument({ qrUrl, data, layout, editorMode, sele
               transform: `translate(${lo.teksDufah.offsetX}mm, ${lo.teksDufah.offsetY}mm)`,
             }}
           >
-            لحصوله/ها على الامتياز مع مرتبة الشرف الأولى في برنامج {data.program.nama_arab}<br />
+            لحصوله/ها على الامتياز مع مرتبة الشرف الأولى في برنامج {convertToArabicNumerals(data.program.nama_arab)}<br />
             يحصل على المنحة الدراسية للبرنامج التالي بقيمة ٤٢٥.٠٠٠ روبية<br />
             (تجري لمدة ٦ أشهر من صدرها)
           </p>

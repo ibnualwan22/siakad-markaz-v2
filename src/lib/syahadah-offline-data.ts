@@ -423,7 +423,7 @@ export async function getOfflinePrintData(
   const texts: Record<string, string> = {
     nama: cert.masterSantri?.nama || "-",
     tempatLahir,
-    program: cert.program.nama_arab || programNamaIndo,
+    program: toArabDigits(cert.program.nama_arab || programNamaIndo),
     dufah,
     periode,
     tahunHijriyah,
@@ -616,7 +616,7 @@ export async function getDummyPrintData(
     const texts: Record<string, string> = {
       nama: "Ahmad Ibnu Alwan",
       tempatLahir: "Wonosobo, 05 - 11 - 2000",
-      program: sampleProgram?.nama_arab || sampleProgram?.nama_indo || lembagaLabel(lembaga),
+      program: toArabDigits(sampleProgram?.nama_arab || sampleProgram?.nama_indo || lembagaLabel(lembaga)),
       dufah: lembaga === "TURATS" ? "٦" : "٩٥",
       periode,
       tahunHijriyah,
@@ -753,7 +753,7 @@ export async function getDummyPrintData(
   const texts: Record<string, string> = {
     nama: "Ahmad Ibnu Alwan",
     tempatLahir: "Wonosobo, 05 - 11 - 2000",
-    program: program.nama_arab || program.nama_indo || "-",
+    program: toArabDigits(program.nama_arab || program.nama_indo || "-"),
     dufah: dummyDufah,
     periode,
     tahunHijriyah,
@@ -1242,7 +1242,7 @@ export async function getBulkOfflinePrintData(params: {
     const texts: Record<string, string> = {
       nama: master?.nama || row.nama || "-",
       tempatLahir,
-      program: program.nama_arab || programNamaIndo,
+      program: toArabDigits(program.nama_arab || programNamaIndo),
       dufah,
       periode,
       tahunHijriyah,

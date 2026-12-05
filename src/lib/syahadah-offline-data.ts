@@ -212,6 +212,8 @@ function arabicToLatinDigits(s: string): string {
 
 /**
  * Format field `dufah` syahadah F4 offline:
+ * - Turats: angka Marhalah (Duf'ah - 89), mis. Duf'ah 95 -> "٦".
+ *   (sementara — nanti diganti sistem yang dibangun user)
  * - Program non-Akbarnas: 1 angka duf'ah ("Duf'ah 95" -> "٩٥").
  * - Program Akbarnas (2 bulan): 2 duf'ah dipisah garis "-" tanpa "إلى" (mis. "٩٤ - ٩٥").
  *   Prioritas: kolom `teks_dufah_akbarnas_arab` di Pengaturan Syahadah;
@@ -220,11 +222,22 @@ function arabicToLatinDigits(s: string): string {
  */
 function formatDufahField(params: {
   isAkbarnas: boolean;
+  isTurats?: boolean;
   dufahNama?: string | null;
   teksDufahAkbarnasArab?: string | null;
   akbarnasDufahNames?: string[];
 }): string {
-  const { isAkbarnas, dufahNama, teksDufahAkbarnasArab, akbarnasDufahNames } = params;
+  const { isAkbarnas, isTurats, dufahNama, teksDufahAkbarnasArab, akbarnasDufahNames } = params;
+
+  // Turats: tampilkan angka Marhalah, bukan nomor duf'ah
+  if (isTurats) {
+    const m = String(dufahNama || "").match(/\d+/);
+    if (m) {
+      const n = parseInt(m[0], 10);
+      if (!Number.isNaN(n)) return toArabDigits(Math.max(1, n - 89));
+    }
+    return "٦";
+  }
 
   if (!isAkbarnas) {
     const m = String(dufahNama || "").match(/\d+/);
@@ -396,6 +409,7 @@ export async function getOfflinePrintData(
   }
   const dufah = formatDufahField({
     isAkbarnas,
+    isTurats: lembaga === "TURATS",
     dufahNama: cert.riwayatSantri.dufahNama,
     teksDufahAkbarnasArab: tpl?.teks_dufah_akbarnas_arab,
     akbarnasDufahNames,
@@ -603,7 +617,7 @@ export async function getDummyPrintData(
       nama: "Ahmad Ibnu Alwan",
       tempatLahir: "Wonosobo, 05 - 11 - 2000",
       program: sampleProgram?.nama_arab || sampleProgram?.nama_indo || lembagaLabel(lembaga),
-      dufah: "٩٥",
+      dufah: lembaga === "TURATS" ? "٦" : "٩٥",
       periode,
       tahunHijriyah,
       tahunMiladiyah,
@@ -729,13 +743,12 @@ export async function getDummyPrintData(
   }
 
   const isAkbarnasDummy = (program.nama_indo || "").toLowerCase().includes("akbarnas");
-  const dummyDufah = isAkbarnasDummy
-    ? formatDufahField({
-        isAkbarnas: true,
-        dufahNama: "Duf'ah 95",
-        teksDufahAkbarnasArab: (tplRow as any)?.teks_dufah_akbarnas_arab,
-      })
-    : "٩٥";
+  const dummyDufah = formatDufahField({
+    isAkbarnas: isAkbarnasDummy,
+    isTurats: lembaga === "TURATS",
+    dufahNama: "Duf'ah 95",
+    teksDufahAkbarnasArab: (tplRow as any)?.teks_dufah_akbarnas_arab,
+  });
 
   const texts: Record<string, string> = {
     nama: "Ahmad Ibnu Alwan",
@@ -1214,6 +1227,7 @@ export async function getBulkOfflinePrintData(params: {
 
     const dufah = formatDufahField({
       isAkbarnas,
+      isTurats: rowLembaga === "TURATS",
       dufahNama: riwayat.dufahNama,
       teksDufahAkbarnasArab: (tplRow as any)?.teks_dufah_akbarnas_arab,
       akbarnasDufahNames: isAkbarnas

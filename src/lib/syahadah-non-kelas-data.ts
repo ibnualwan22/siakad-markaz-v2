@@ -15,7 +15,7 @@ import {
 } from "@/lib/app-data";
 import { getActiveDufahName } from "@/lib/absensi";
 import { getBaseUrl } from "@/lib/base-url";
-import { formatJuzTeks, formatPeriodeArab } from "@/lib/nadi-hufadz";
+import { formatJuzTeks } from "@/lib/nadi-hufadz";
 import {
   resolveTadribFununMinHadir,
   templateProgramKey as tadribProgramKey,
@@ -360,7 +360,7 @@ export async function getNonKelasDummyData(
         nama: "Ahmad Ibnu Alwan",
         juz: "١-٣",
         predikat: "ممتاز",
-        periode: "١١ أكتوبر إلى ٥ نوفمبر ٢٠٢٦",
+        periode: orgDates.periodeArab,
       },
       template,
     };
@@ -394,7 +394,7 @@ export async function getNonKelasDummyData(
       nama: "Ahmad Ibnu Alwan",
       texts: {
         nama: "Ahmad Ibnu Alwan",
-        periode: "١١ أكتوبر إلى ٥ نوفمبر ٢٠٢٦",
+        periode: orgDates.periodeArab,
       },
       template,
     };
@@ -523,7 +523,6 @@ export async function getNonKelasSinglePrintData(
       where: { id },
       include: {
         santri: { select: { nama: true } },
-        setoran: { orderBy: { pertemuanKe: "asc" }, select: { tanggal: true } },
         tasmi: true,
       },
     });
@@ -537,10 +536,7 @@ export async function getNonKelasSinglePrintData(
       tpl,
       itemOverride,
     );
-    const tglDari = peserta.setoran.length
-      ? peserta.setoran[0].tanggal.toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
-    const tglSampai = peserta.tasmi.tanggal.toISOString().slice(0, 10);
+    const { periodeArab } = await getTanggalSyahadahOrganisasi();
     return {
       id: itemId,
       programKey,
@@ -552,7 +548,7 @@ export async function getNonKelasSinglePrintData(
         nama: peserta.santri.nama || "-",
         juz: formatJuzTeks(peserta.tasmi.juzTeks),
         predikat: peserta.tasmi.predikat,
-        periode: formatPeriodeArab(tglDari, tglSampai),
+        periode: periodeArab,
       },
       template: resolvedTpl.template,
       baseTemplate: resolvedTpl.baseTemplate,
@@ -584,12 +580,7 @@ export async function getNonKelasSinglePrintData(
       tpl,
       itemOverride,
     );
-    const tglDari = peserta.hadir.length
-      ? peserta.hadir[0].tanggal.toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
-    const tglSampai = peserta.hadir.length
-      ? peserta.hadir[peserta.hadir.length - 1].tanggal.toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+    const { periodeArab } = await getTanggalSyahadahOrganisasi();
     return {
       id: itemId,
       programKey,
@@ -599,7 +590,7 @@ export async function getNonKelasSinglePrintData(
       singlePrintHref: `/cetak-template/${programKey}/${peserta.id}`,
       texts: {
         nama: peserta.santri.nama || "-",
-        periode: formatPeriodeArab(tglDari, tglSampai),
+        periode: periodeArab,
       },
       template: resolvedTpl.template,
       baseTemplate: resolvedTpl.baseTemplate,
@@ -786,7 +777,6 @@ export async function getNonKelasBulkPrintData(
       },
       include: {
         santri: { select: { nama: true } },
-        setoran: { orderBy: { pertemuanKe: "asc" }, select: { tanggal: true } },
         tasmi: true,
       },
       orderBy: { santri: { nama: "asc" } },
@@ -800,10 +790,6 @@ export async function getNonKelasBulkPrintData(
         baseTplRow,
         tplMap.get(nonKelasItemOverrideKey(itemId)),
       );
-      const tglDari = p.setoran.length
-        ? p.setoran[0].tanggal.toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10);
-      const tglSampai = p.tasmi.tanggal.toISOString().slice(0, 10);
       items.push({
         id: itemId,
         programKey: "nadi-hufadz",
@@ -816,7 +802,7 @@ export async function getNonKelasBulkPrintData(
           nama: p.santri.nama || "-",
           juz: formatJuzTeks(p.tasmi.juzTeks),
           predikat: p.tasmi.predikat,
-          periode: formatPeriodeArab(tglDari, tglSampai),
+          periode: orgDates.periodeArab,
         },
         template: resolvedTpl.template,
         baseTemplate: resolvedTpl.baseTemplate,
@@ -923,12 +909,6 @@ export async function getNonKelasBulkPrintData(
         tplMap.get(pKey),
         tplMap.get(nonKelasItemOverrideKey(itemId)),
       );
-      const tglDari = p.hadir.length
-        ? p.hadir[0].tanggal.toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10);
-      const tglSampai = p.hadir.length
-        ? p.hadir[p.hadir.length - 1].tanggal.toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10);
       items.push({
         id: itemId,
         programKey: pKey,
@@ -939,7 +919,7 @@ export async function getNonKelasBulkPrintData(
         singlePrintHref: `/cetak-template/${pKey}/${p.id}`,
         texts: {
           nama: p.santri.nama || "-",
-          periode: formatPeriodeArab(tglDari, tglSampai),
+          periode: orgDates.periodeArab,
         },
         template: resolvedTpl.template,
         baseTemplate: resolvedTpl.baseTemplate,

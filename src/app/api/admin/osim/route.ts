@@ -58,14 +58,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Santri ini sudah menjadi anggota OSIM pada periode tersebut" }, { status: 400 });
     }
 
-    // OSIM hanya untuk santri Markaz Turats: riwayat pada periode itu harus
-    // ber-program kategori TURATS.
+    // OSIM untuk santri Markaz Turats dan Hufadz: riwayat pada periode itu
+    // harus ber-program kategori TURATS atau HUFADZ.
     const riwayat = await prisma.riwayatSantri.findFirst({
       where: { santriId, dufahNama },
       include: { program: { select: { kategori: true } } },
     });
-    if (riwayat?.program?.kategori !== "TURATS") {
-      return NextResponse.json({ error: "Hanya santri Markaz Turats yang bisa menjadi anggota OSIM" }, { status: 400 });
+    if (riwayat?.program?.kategori !== "TURATS" && riwayat?.program?.kategori !== "HUFADZ") {
+      return NextResponse.json({ error: "Hanya santri Markaz Turats dan Hufadz yang bisa menjadi anggota OSIM" }, { status: 400 });
     }
 
     const osim = await prisma.anggotaOsim.create({

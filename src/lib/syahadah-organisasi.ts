@@ -22,6 +22,7 @@ export function defaultFieldPositionsOrganisasi() {
 // "11 September 2026 – 05 Oktober 2026".
 export async function getTanggalSyahadahOrganisasi(): Promise<{
   periode: string;
+  periodeArab: string;
   tglCetak: string;
 }> {
   const tpl = await prisma.syahadahTemplate.findFirst();
@@ -29,5 +30,11 @@ export async function getTanggalSyahadahOrganisasi(): Promise<{
   const selesai = tpl?.tgl_selesai_indo || "";
   const periode =
     mulai && selesai ? `${mulai} – ${selesai}` : mulai || selesai || "-";
-  return { periode, tglCetak: tpl?.tgl_cetak_indo || "-" };
+  const mulaiArab = tpl?.tgl_mulai_arab || "";
+  const selesaiArab = tpl?.tgl_selesai_arab || "";
+  const periodeArab =
+    mulaiArab && selesaiArab
+      ? `${mulaiArab} إلى ${selesaiArab}`
+      : mulaiArab || selesaiArab || "-";
+  return { periode, periodeArab, tglCetak: tpl?.tgl_cetak_indo || "-" };
 }

@@ -16,8 +16,8 @@ export async function GET(request: Request) {
       where: {
         nama: { contains: query, mode: "insensitive" },
         isAktif: true,
-        // Hanya santri Markaz Turats yang bisa menjadi anggota OSIM.
-        riwayatRecords: { some: { program: { kategori: "TURATS" } } },
+        // Santri Markaz Turats dan Hufadz bisa menjadi anggota OSIM.
+        riwayatRecords: { some: { program: { kategori: { in: ["TURATS", "HUFADZ"] } } } },
       },
       select: {
         id: true,

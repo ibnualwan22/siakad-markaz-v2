@@ -227,11 +227,12 @@ function arabicToLatinDigits(s: string): string {
 function formatDufahField(params: {
   isAkbarnas: boolean;
   isTurats?: boolean;
+  isHufadz?: boolean;
   dufahNama?: string | null;
   teksDufahAkbarnasArab?: string | null;
   akbarnasDufahNames?: string[];
 }): string {
-  const { isAkbarnas, isTurats, dufahNama, teksDufahAkbarnasArab, akbarnasDufahNames } = params;
+  const { isAkbarnas, isTurats, isHufadz, dufahNama, teksDufahAkbarnasArab, akbarnasDufahNames } = params;
 
   // Turats: tampilkan angka Marhalah, bukan nomor duf'ah
   if (isTurats) {
@@ -241,6 +242,16 @@ function formatDufahField(params: {
       if (!Number.isNaN(n)) return toArabDigits(Math.max(1, n - 89));
     }
     return "٦";
+  }
+
+  // Hufadz: tampilkan angka Nukhbah, bukan nomor duf'ah (Nukhbah = duf'ah - 93)
+  if (isHufadz) {
+    const m = String(dufahNama || "").match(/\d+/);
+    if (m) {
+      const n = parseInt(m[0], 10);
+      if (!Number.isNaN(n)) return toArabDigits(Math.max(1, n - 93));
+    }
+    return "٢";
   }
 
   if (!isAkbarnas) {
@@ -439,6 +450,7 @@ export async function getOfflinePrintData(
   const dufah = formatDufahField({
     isAkbarnas,
     isTurats: lembaga === "TURATS",
+    isHufadz: lembaga === "HUFADZ",
     dufahNama: cert.riwayatSantri.dufahNama,
     teksDufahAkbarnasArab: tpl?.teks_dufah_akbarnas_arab,
     akbarnasDufahNames,
@@ -779,6 +791,7 @@ export async function getDummyPrintData(
   const dummyDufah = formatDufahField({
     isAkbarnas: isAkbarnasDummy,
     isTurats: lembaga === "TURATS",
+    isHufadz: lembaga === "HUFADZ",
     dufahNama: "Duf'ah 95",
     teksDufahAkbarnasArab: (tplRow as any)?.teks_dufah_akbarnas_arab,
   });
@@ -1317,6 +1330,7 @@ export async function getBulkOfflinePrintData(params: {
     const dufah = formatDufahField({
       isAkbarnas,
       isTurats: rowLembaga === "TURATS",
+      isHufadz: rowLembaga === "HUFADZ",
       dufahNama: riwayat.dufahNama,
       teksDufahAkbarnasArab: (tplRow as any)?.teks_dufah_akbarnas_arab,
       akbarnasDufahNames: isAkbarnas

@@ -467,11 +467,11 @@ const BULAN_HIJRI_ARAB = [
   "ذو الحجة",
 ];
 
-/** Angka jadi digit Arab; desimal pakai ٫ ; nol akhir dibuang.
- *  90 -> "٩٠", 87.5 -> "٨٧٫٥". */
+/** Angka dibulatkan ke bilangan bulat lalu jadi digit Arab.
+ *  90 -> "٩٠", 82.79 -> "٨٣", 75.3 -> "٧٥". */
 export function formatAngkaArab(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return "";
-  const rounded = Math.round(n * 100) / 100;
+  const rounded = Math.round(n);
   const str = String(rounded).replace(".", "٫");
   return toArabDigits(str);
 }

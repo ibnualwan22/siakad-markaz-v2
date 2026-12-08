@@ -154,6 +154,8 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   { id: "agenda_rutinan_edit", label: "Agenda Rutinan (Aksi)", desc: "Akses mengelola agenda rutinan", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "konten_instagram", label: "Konten Instagram (Lihat)", desc: "Akses melihat feed instagram", category: "Manajemen Aplikasi", type: "lihat" },
   { id: "konten_instagram_edit", label: "Konten Instagram (Aksi)", desc: "Akses mengelola feed instagram", category: "Manajemen Aplikasi", type: "aksi" },
+  { id: "konten_share_ayat", label: "Desain Share Ayat (Lihat)", desc: "Akses melihat template background & font Share Ayat aplikasi mobile", category: "Manajemen Aplikasi", type: "lihat" },
+  { id: "konten_share_ayat_edit", label: "Desain Share Ayat (Aksi)", desc: "Akses mengunggah, mengubah, dan menghapus template Share Ayat", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "arsip_galeri", label: "Arsip Galeri", desc: "Akses mengelola arsip galeri (judul + link Google Drive)", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "notifikasi_kelola", label: "Notifikasi Pengumuman", desc: "Akses mengelola template pengirim, jadwal pengumuman, dan riwayat pengiriman notifikasi ke santri", category: "Manajemen Aplikasi", type: "aksi" },
   { id: "denah_sakan", label: "Denah Lokasi Sakan (Lihat)", desc: "Akses melihat halaman Denah Lokasi Sakan & peta kawasan 3D", category: "Manajemen Aplikasi", type: "lihat" },

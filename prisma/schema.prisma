@@ -2407,3 +2407,20 @@ model RoadshowSyahadahLayoutOverride {
 
   @@index([eventId])
 }
+
+model ShareAyatTemplate {
+  id                 String   @id @default(cuid())
+  nama               String
+  backgroundUrl      String
+  backgroundPublicId String?
+  fontArab           String   @default("Amiri")
+  fontTerjemah       String   @default("PlusJakartaSans")
+  warnaTeks          String   @default("#FFFFFF")
+  warnaTerjemah      String   @default("#E5E7EB")
+  overlayGelap       Float    @default(0.35)
+  posisiDefault      String   @default("center")
+  isActive           Boolean  @default(true)
+  urutan             Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}

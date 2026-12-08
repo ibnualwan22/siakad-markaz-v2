@@ -201,6 +201,7 @@ const navigationGroups: NavGroup[] = [
       { href: "/admin/notifikasi", label: "Notifikasi Pengumuman", icon: Bell, permissionId: "notifikasi_kelola", keywords: "broadcast push fcm" },
       { href: "/admin/manajemen-konten/agenda", label: "Agenda Rutinan", icon: CalendarDays, permissionId: "agenda_rutinan", keywords: "jadwal kegiatan" },
       { href: "/admin/manajemen-konten/instagram", label: "Konten Instagram", icon: Instagram, permissionId: "konten_instagram", keywords: "medsos sosmed" },
+      { href: "/admin/manajemen-konten/share-ayat", label: "Desain Share Ayat", icon: BookOpen, permissionId: "konten_share_ayat", keywords: "alquran ayat share template cloudinary" },
       { href: "/admin/arsip-galeri", label: "Arsip Galeri", icon: Images, permissionId: "arsip_galeri", keywords: "foto dokumentasi drive" },
       { href: "/admin/galeri", label: "Lihat Galeri", icon: Images, keywords: "foto dokumentasi" },
     ],

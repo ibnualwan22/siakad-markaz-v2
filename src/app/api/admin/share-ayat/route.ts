@@ -3,8 +3,31 @@ import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { checkPermission, hasAnyPermission } from "@/lib/permission";
 import { cloudinary } from "@/lib/cloudinary";
+import {
+  normalizeShareAyatLayout,
+  resolveGoogleFontFamily,
+} from "@/lib/share-ayat";
 
 export const dynamic = "force-dynamic";
+
+function parseFontSize(value: unknown, fallback: number, min: number, max: number): number {
+  const num = Number.parseInt(String(value ?? fallback), 10);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function parseLayoutJson(raw: unknown): unknown {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === "object") return raw;
+  return null;
+}
 
 function parseOverlay(value: unknown, fallback = 0.35): number {
   const num = Number(value);
@@ -69,24 +92,35 @@ export async function POST(req: Request) {
     let backgroundUrl = "";
     let backgroundPublicId: string | null = null;
     let fontArab = "Amiri";
-    let fontTerjemah = "PlusJakartaSans";
+    let fontTerjemah = "Plus Jakarta Sans";
+    let ukuranArab = 26;
+    let ukuranTerjemah = 14;
+    let ukuranReferensi = 12;
     let warnaTeks = "#FFFFFF";
     let warnaTerjemah = "#E5E7EB";
     let overlayGelap = 0.35;
     let posisiDefault = "center";
+    let rawLayout: unknown = null;
     let isActive = true;
     let urutan = 0;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       nama = String(form.get("nama") ?? "").trim();
-      fontArab = String(form.get("fontArab") ?? "Amiri").trim() || "Amiri";
-      fontTerjemah = String(form.get("fontTerjemah") ?? "PlusJakartaSans").trim() || "PlusJakartaSans";
+      fontArab = resolveGoogleFontFamily(String(form.get("fontArab") ?? "Amiri"), "Amiri");
+      fontTerjemah = resolveGoogleFontFamily(
+        String(form.get("fontTerjemah") ?? "Plus Jakarta Sans"),
+        "Plus Jakarta Sans",
+      );
+      ukuranArab = parseFontSize(form.get("ukuranArab"), 26, 12, 64);
+      ukuranTerjemah = parseFontSize(form.get("ukuranTerjemah"), 14, 8, 36);
+      ukuranReferensi = parseFontSize(form.get("ukuranReferensi"), 12, 8, 28);
       warnaTeks = sanitizeColor(form.get("warnaTeks"), "#FFFFFF");
       warnaTerjemah = sanitizeColor(form.get("warnaTerjemah"), "#E5E7EB");
       overlayGelap = parseOverlay(form.get("overlayGelap"), 0.35);
       const rawPosisi = String(form.get("posisiDefault") ?? "center");
       posisiDefault = ["top", "center", "bottom"].includes(rawPosisi) ? rawPosisi : "center";
+      rawLayout = parseLayoutJson(form.get("layoutConfig"));
       isActive = String(form.get("isActive") ?? "true") !== "false";
       urutan = parseUrutan(form.get("urutan"), 0);
 
@@ -105,14 +139,18 @@ export async function POST(req: Request) {
       nama = String(body.nama ?? "").trim();
       backgroundUrl = String(body.backgroundUrl ?? "").trim();
       backgroundPublicId = body.backgroundPublicId ? String(body.backgroundPublicId) : null;
-      fontArab = String(body.fontArab ?? "Amiri").trim() || "Amiri";
-      fontTerjemah = String(body.fontTerjemah ?? "PlusJakartaSans").trim() || "PlusJakartaSans";
+      fontArab = resolveGoogleFontFamily(body.fontArab, "Amiri");
+      fontTerjemah = resolveGoogleFontFamily(body.fontTerjemah, "Plus Jakarta Sans");
+      ukuranArab = parseFontSize(body.ukuranArab, 26, 12, 64);
+      ukuranTerjemah = parseFontSize(body.ukuranTerjemah, 14, 8, 36);
+      ukuranReferensi = parseFontSize(body.ukuranReferensi, 12, 8, 28);
       warnaTeks = sanitizeColor(body.warnaTeks, "#FFFFFF");
       warnaTerjemah = sanitizeColor(body.warnaTerjemah, "#E5E7EB");
       overlayGelap = parseOverlay(body.overlayGelap, 0.35);
       posisiDefault = ["top", "center", "bottom"].includes(body.posisiDefault)
         ? body.posisiDefault
         : "center";
+      rawLayout = parseLayoutJson(body.layoutConfig);
       isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
       urutan = parseUrutan(body.urutan, 0);
     }
@@ -124,6 +162,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Gambar background wajib diunggah" }, { status: 400 });
     }
 
+    const normalizedLayout = normalizeShareAyatLayout(rawLayout, posisiDefault, {
+      ukuranArab,
+      ukuranTerjemah,
+      ukuranReferensi,
+    });
+    ukuranArab = normalizedLayout.arab.fontSize;
+    ukuranTerjemah = normalizedLayout.terjemah.fontSize;
+    ukuranReferensi = normalizedLayout.referensi.fontSize;
+
     const created = await prisma.shareAyatTemplate.create({
       data: {
         nama,
@@ -131,10 +178,14 @@ export async function POST(req: Request) {
         backgroundPublicId,
         fontArab,
         fontTerjemah,
+        ukuranArab,
+        ukuranTerjemah,
+        ukuranReferensi,
         warnaTeks,
         warnaTerjemah,
         overlayGelap,
         posisiDefault,
+        layoutConfig: normalizedLayout,
         isActive,
         urutan,
       },
@@ -164,14 +215,42 @@ export async function PATCH(req: Request) {
       const form = await req.formData();
       id = String(form.get("id") ?? "").trim();
       if (form.has("nama")) updateData.nama = String(form.get("nama")).trim();
-      if (form.has("fontArab")) updateData.fontArab = String(form.get("fontArab")).trim() || "Amiri";
-      if (form.has("fontTerjemah")) updateData.fontTerjemah = String(form.get("fontTerjemah")).trim() || "PlusJakartaSans";
+      if (form.has("fontArab")) {
+        updateData.fontArab = resolveGoogleFontFamily(String(form.get("fontArab")), "Amiri");
+      }
+      if (form.has("fontTerjemah")) {
+        updateData.fontTerjemah = resolveGoogleFontFamily(
+          String(form.get("fontTerjemah")),
+          "Plus Jakarta Sans",
+        );
+      }
+      if (form.has("ukuranArab")) updateData.ukuranArab = parseFontSize(form.get("ukuranArab"), 26, 12, 64);
+      if (form.has("ukuranTerjemah")) updateData.ukuranTerjemah = parseFontSize(form.get("ukuranTerjemah"), 14, 8, 36);
+      if (form.has("ukuranReferensi")) updateData.ukuranReferensi = parseFontSize(form.get("ukuranReferensi"), 12, 8, 28);
       if (form.has("warnaTeks")) updateData.warnaTeks = sanitizeColor(form.get("warnaTeks"), "#FFFFFF");
       if (form.has("warnaTerjemah")) updateData.warnaTerjemah = sanitizeColor(form.get("warnaTerjemah"), "#E5E7EB");
       if (form.has("overlayGelap")) updateData.overlayGelap = parseOverlay(form.get("overlayGelap"), 0.35);
       if (form.has("posisiDefault")) {
         const raw = String(form.get("posisiDefault"));
         updateData.posisiDefault = ["top", "center", "bottom"].includes(raw) ? raw : "center";
+      }
+      if (form.has("layoutConfig")) {
+        const parsed = parseLayoutJson(form.get("layoutConfig"));
+        if (parsed) {
+          const norm = normalizeShareAyatLayout(
+            parsed,
+            (updateData.posisiDefault as string) ?? "center",
+            {
+              ukuranArab: updateData.ukuranArab as number | undefined,
+              ukuranTerjemah: updateData.ukuranTerjemah as number | undefined,
+              ukuranReferensi: updateData.ukuranReferensi as number | undefined,
+            },
+          );
+          updateData.layoutConfig = norm;
+          updateData.ukuranArab = norm.arab.fontSize;
+          updateData.ukuranTerjemah = norm.terjemah.fontSize;
+          updateData.ukuranReferensi = norm.referensi.fontSize;
+        }
       }
       if (form.has("isActive")) updateData.isActive = String(form.get("isActive")) !== "false";
       if (form.has("urutan")) updateData.urutan = parseUrutan(form.get("urutan"), 0);
@@ -181,8 +260,13 @@ export async function PATCH(req: Request) {
       const body = await req.json();
       id = String(body.id ?? "").trim();
       if (body.nama !== undefined) updateData.nama = String(body.nama).trim();
-      if (body.fontArab !== undefined) updateData.fontArab = String(body.fontArab).trim() || "Amiri";
-      if (body.fontTerjemah !== undefined) updateData.fontTerjemah = String(body.fontTerjemah).trim() || "PlusJakartaSans";
+      if (body.fontArab !== undefined) updateData.fontArab = resolveGoogleFontFamily(body.fontArab, "Amiri");
+      if (body.fontTerjemah !== undefined) {
+        updateData.fontTerjemah = resolveGoogleFontFamily(body.fontTerjemah, "Plus Jakarta Sans");
+      }
+      if (body.ukuranArab !== undefined) updateData.ukuranArab = parseFontSize(body.ukuranArab, 26, 12, 64);
+      if (body.ukuranTerjemah !== undefined) updateData.ukuranTerjemah = parseFontSize(body.ukuranTerjemah, 14, 8, 36);
+      if (body.ukuranReferensi !== undefined) updateData.ukuranReferensi = parseFontSize(body.ukuranReferensi, 12, 8, 28);
       if (body.warnaTeks !== undefined) updateData.warnaTeks = sanitizeColor(body.warnaTeks, "#FFFFFF");
       if (body.warnaTerjemah !== undefined) updateData.warnaTerjemah = sanitizeColor(body.warnaTerjemah, "#E5E7EB");
       if (body.overlayGelap !== undefined) updateData.overlayGelap = parseOverlay(body.overlayGelap, 0.35);
@@ -190,6 +274,24 @@ export async function PATCH(req: Request) {
         updateData.posisiDefault = ["top", "center", "bottom"].includes(body.posisiDefault)
           ? body.posisiDefault
           : "center";
+      }
+      if (body.layoutConfig !== undefined) {
+        const parsed = parseLayoutJson(body.layoutConfig);
+        if (parsed) {
+          const norm = normalizeShareAyatLayout(
+            parsed,
+            (updateData.posisiDefault as string) ?? "center",
+            {
+              ukuranArab: updateData.ukuranArab as number | undefined,
+              ukuranTerjemah: updateData.ukuranTerjemah as number | undefined,
+              ukuranReferensi: updateData.ukuranReferensi as number | undefined,
+            },
+          );
+          updateData.layoutConfig = norm;
+          updateData.ukuranArab = norm.arab.fontSize;
+          updateData.ukuranTerjemah = norm.terjemah.fontSize;
+          updateData.ukuranReferensi = norm.referensi.fontSize;
+        }
       }
       if (body.isActive !== undefined) updateData.isActive = Boolean(body.isActive);
       if (body.urutan !== undefined) updateData.urutan = parseUrutan(body.urutan, 0);

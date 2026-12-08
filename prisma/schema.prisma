@@ -2415,10 +2415,14 @@ model ShareAyatTemplate {
   backgroundPublicId String?
   fontArab           String   @default("Amiri")
   fontTerjemah       String   @default("PlusJakartaSans")
+  ukuranArab         Int      @default(26)
+  ukuranTerjemah     Int      @default(14)
+  ukuranReferensi    Int      @default(12)
   warnaTeks          String   @default("#FFFFFF")
   warnaTerjemah      String   @default("#E5E7EB")
   overlayGelap       Float    @default(0.35)
   posisiDefault      String   @default("center")
+  layoutConfig       Json?
   isActive           Boolean  @default(true)
   urutan             Int      @default(0)
   createdAt          DateTime @default(now())

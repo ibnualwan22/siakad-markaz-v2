@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Save, CheckCircle2, Search } from "lucide-react";
 import toast from "react-hot-toast";
+import { isSantriBaru } from "@/lib/tauzi-plotting";
 
 export default function InputNilaiTauziClient({ userName }: { userName: string }) {
   const [sesiList, setSesiList] = useState<any[]>([]);
@@ -183,9 +184,9 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
       result = result.filter(p => p.santri.nama.toLowerCase().includes(search.toLowerCase()));
     }
     if (selectedKategori === "baru") {
-      result = result.filter(p => p.santri.bulanKe === 1);
+      result = result.filter(p => isSantriBaru(p.santri));
     } else if (selectedKategori === "lama") {
-      result = result.filter(p => p.santri.bulanKe !== 1);
+      result = result.filter(p => !isSantriBaru(p.santri));
     }
     return result;
   }, [pesertaList, search, selectedKategori]);
@@ -295,8 +296,8 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${p.santri.gender === "BANIN" ? "bg-blue-100/70 text-blue-700" : "bg-pink-100/70 text-pink-700"}`}>
                             {p.santri.gender || '-'}
                           </span>
-                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${p.santri.bulanKe === 1 ? "bg-amber-100/70 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
-                            {p.santri.bulanKe === 1 ? "BARU" : "LAMA"}
+                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${isSantriBaru(p.santri) ? "bg-amber-100/70 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
+                            {isSantriBaru(p.santri) ? "BARU" : "LAMA"}
                           </span>
                         </div>
                         {p.riwayatTerakhir && (

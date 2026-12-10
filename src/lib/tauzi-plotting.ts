@@ -55,14 +55,18 @@ export function isBanatGender(gender?: string | null): boolean {
 
 /**
  * Menentukan apakah santri termasuk kategori BARU atau LAMA.
- * Konsisten dengan halaman Hasil Tauzi': bulanKe === 1 adalah BARU, > 1 adalah LAMA.
- * Jika bulanKe === 0 (belum terisi), fallback ke field `kategori`.
+ * Klasifikasi diambil dari field `kategori` (BARU/LAMA), BUKAN dari `bulanKe`,
+ * karena `bulanKe` bisa di-reset (mis. rollover tahun baru) sehingga tidak lagi
+ * berarti "santri baru". KSU digolongkan LAMA (keputusan user).
+ * Jika `kategori` kosong/tidak dikenal, fallback ke logika lama
+ * (`bulanKe === 1` adalah BARU).
  */
-export function isSantriBaru(santri: { bulanKe?: number | null; kategori?: string | null }): boolean {
-  if (typeof santri.bulanKe === "number" && santri.bulanKe > 0) {
-    return santri.bulanKe === 1;
-  }
-  return String(santri.kategori || "").trim().toUpperCase() === "BARU";
+export function isSantriBaru(santri?: { bulanKe?: number | null; kategori?: string | null } | null): boolean {
+  const kat = String(santri?.kategori || "").trim().toUpperCase();
+  if (kat === "BARU") return true;
+  if (kat === "LAMA" || kat === "KSU") return false;
+  // Fallback: kategori kosong/tidak dikenal -> pakai bulanKe seperti dulu.
+  return santri?.bulanKe === 1;
 }
 
 function indexToExcelLetters(index: number): string {

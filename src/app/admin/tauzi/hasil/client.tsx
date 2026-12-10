@@ -5,7 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { Copy, FileSpreadsheet, LayoutGrid } from "lucide-react";
 import * as XLSX from "xlsx";
-import { formatWaByProgram } from "@/lib/tauzi-plotting";
+import { formatWaByProgram, isSantriBaru } from "@/lib/tauzi-plotting";
 
 export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boolean }) {
   const [sesiList, setSesiList] = useState<any[]>([]);
@@ -76,8 +76,8 @@ export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boole
   };
 
   const filteredPesertaClient = pesertaList.filter(p => {
-    if (selectedKategori === "baru" && p.santri?.bulanKe !== 1) return false;
-    if (selectedKategori === "lama" && p.santri?.bulanKe === 1) return false;
+    if (selectedKategori === "baru" && !isSantriBaru(p.santri)) return false;
+    if (selectedKategori === "lama" && isSantriBaru(p.santri)) return false;
     return true;
   });
 
@@ -98,7 +98,7 @@ export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boole
         : "-",
       "Nilai Tahriri": p.nilaiTahriri ?? "-",
       "Nilai Muqobalah": p.nilaiMuqobalah ?? "-",
-      "Kategori": p.santri.bulanKe === 1 ? "Santri Baru" : "Santri Lama",
+      "Kategori": isSantriBaru(p.santri) ? "Santri Baru" : "Santri Lama",
       "Program Pilihan": p.program?.nama_indo || "-",
       "Kelas": p.currentKelas?.nama || "-",
       "Program Rekomendasi": p.programRekomendasi?.nama_indo || "Belum ditentukan",
@@ -354,8 +354,8 @@ export default function HasilTauziPage({ hasEditAccess }: { hasEditAccess: boole
                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${p.santri.gender === "BANIN" ? "bg-blue-100/70 text-blue-700" : "bg-pink-100/70 text-pink-700"}`}>
                             {p.santri.gender || '-'}
                           </span>
-                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${p.santri.bulanKe === 1 ? "bg-amber-100/70 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
-                            {p.santri.bulanKe === 1 ? "BARU" : "LAMA"}
+                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${isSantriBaru(p.santri) ? "bg-amber-100/70 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
+                            {isSantriBaru(p.santri) ? "BARU" : "LAMA"}
                           </span>
                         </div>
                         {p.riwayatTerakhir && (

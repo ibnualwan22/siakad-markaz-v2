@@ -7,14 +7,18 @@ import { lembagaFromProgramKategori, type LembagaId } from "@/lib/lembaga";
 // pada dufah santri saat ini (santri.dufahNama), kategori program riwayat
 // itu menentukan lembaga via lembagaFromProgramKategori.
 
-// Lembaga satu santri dari riwayat berjalannya. null bila santri tidak
-// ditemukan atau belum punya riwayat berjalan.
+// Lembaga satu santri aktif dari riwayat berjalannya.
+// Mengembalikan null bila santri tidak ditemukan, sudah tidak aktif /
+// sudah checkout, atau belum punya riwayat berjalan — sehingga santri tidak
+// aktif hanya melihat pengumuman GLOBAL di inbox.
 export async function getLembagaSantri(
   santriId: string
 ): Promise<LembagaId | null> {
   const santri = await prisma.santriInternal.findUnique({
     where: { id: santriId },
     select: {
+      isAktif: true,
+      isCheckedOut: true,
       dufahNama: true,
       riwayatRecords: {
         select: {
@@ -24,7 +28,7 @@ export async function getLembagaSantri(
       },
     },
   });
-  if (!santri) return null;
+  if (!santri || !santri.isAktif || santri.isCheckedOut) return null;
   const riwayatAktif = santri.riwayatRecords.find(
     (r) => r.dufahNama === santri.dufahNama
   );
@@ -43,21 +47,21 @@ export function normalisasiTargetLembaga(input: unknown): LembagaId[] | null {
   return [...valid];
 }
 
-// ID santri aktif yang menjadi target pengiriman.
-// Global: semua santri aktif (isAktif, belum checkout).
-// Tertarget: santri aktif yang riwayat berjalannya (dufah aktif) berprogram
-// dengan kategori yang lembaganya masuk target.
+// ID santri yang menjadi target pengiriman.
+// - Global (target null/kosong): semua santri (aktif maupun tidak aktif).
+// - Per lembaga (target tidak null): hanya santri aktif (isAktif, belum
+//   checkout) yang riwayat berjalannya (dufah aktif) berprogram di lembaga
+//   target.
 export async function getTargetSantriIds(
   target: LembagaId[] | null
 ): Promise<string[]> {
-  const baseWhere = { isAktif: true, isCheckedOut: false };
-  if (!target) {
+  if (!target || target.length === 0) {
     const rows = await prisma.santriInternal.findMany({
-      where: baseWhere,
       select: { id: true },
     });
     return rows.map((r) => r.id);
   }
+  const baseWhere = { isAktif: true, isCheckedOut: false };
   const dufahAktif = await getActiveDufahName();
   if (!dufahAktif) return [];
   const rows = await prisma.riwayatSantri.findMany({

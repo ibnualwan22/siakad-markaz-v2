@@ -1,11 +1,12 @@
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { normalizeSiakadKategori } from "@/lib/program-sync";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { nama_indo, nama_arab, kkm, kategori } = body;
+    const { nama_indo, nama_arab, kkm, kategori, durasiBulan } = body;
 
     if (!nama_indo?.trim() || !nama_arab?.trim() || kkm == null) {
       return NextResponse.json({ error: "Semua field wajib diisi." }, { status: 400 });
@@ -18,13 +19,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Nama program sudah digunakan." }, { status: 400 });
     }
 
+    const parsedDurasi = durasiBulan != null ? Math.max(1, Number(durasiBulan) || 1) : undefined;
+
     const updated = await prisma.program.update({
       where: { id },
       data: {
         nama_indo: nama_indo.trim(),
         nama_arab: nama_arab.trim(),
         kkm: Number(kkm),
-        kategori: kategori === "TURATS" ? "TURATS" : "REGULER",
+        kategori: normalizeSiakadKategori(kategori),
+        ...(parsedDurasi !== undefined ? { durasiBulan: parsedDurasi } : {}),
       },
     });
 

@@ -14,6 +14,7 @@ model Program {
   nama_arab                   String
   kkm                         Int
   kategori                    String                @default("REGULER") // "REGULER" or "TURATS"
+  durasiBulan                 Int                   @default(1)
   programMapels               ProgramMapel[]
   riwayatRecords              RiwayatSantri[]
   kelasList                   Kelas[]
@@ -180,6 +181,7 @@ model RiwayatSantri {
   dufahNama             String
   programId             String?
   kelasId               String?
+  ppdbProgramDurasi     Int?
   is_tasmi              Boolean             @default(false)
   status_kelulusan      String              @default("TIDAK_LULUS")
   santri                SantriInternal      @relation(fields: [santriId], references: [id], onDelete: Cascade)

@@ -5,6 +5,7 @@ import { getMasterSantriById } from "@/lib/santri-api";
 import { getActiveDufahName } from "@/lib/absensi";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
+import { validasiGantiProgram } from "@/lib/program-change";
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -66,7 +67,13 @@ export async function POST(request: Request) {
 
     const operations: any[] = [];
     const uniqueDufahs = new Set<string>();
-    
+    const activeSesiByDufah = new Map<string, string | null>();
+    const santriMap = await prisma.santriInternal.findMany({
+      where: { id: { in: payload.santriIds } },
+      select: { id: true, nama: true },
+    });
+    const santriNamaMap = new Map(santriMap.map((s) => [s.id, s.nama || s.id]));
+
     for (let i = 0; i < payload.santriIds.length; i++) {
         const id = payload.santriIds[i];
         const ms = masterDataResults[i];
@@ -75,6 +82,20 @@ export async function POST(request: Request) {
         let targetDufah = ms.dufahNama;
         if (activeDufahName && activeDufahRiwayats.some(r => r.santriId === id)) {
           targetDufah = activeDufahName;
+        }
+
+        if (finalProgramId) {
+          const validation = await validasiGantiProgram({
+            santriId: id,
+            dufahNama: targetDufah,
+            targetProgramId: finalProgramId,
+          });
+          if (!validation.ok) {
+            return NextResponse.json(
+              { error: `${santriNamaMap.get(id) || ms.nama || id}: ${validation.error}` },
+              { status: validation.status }
+            );
+          }
         }
 
         if (!uniqueDufahs.has(targetDufah)) {
@@ -86,6 +107,11 @@ export async function POST(request: Request) {
                create: { nama: targetDufah }
             })
           );
+          const sesi = await prisma.sesiTauzi.findFirst({
+            where: { isActive: true, dufahNama: targetDufah },
+            select: { id: true },
+          });
+          activeSesiByDufah.set(targetDufah, sesi?.id ?? null);
         }
 
         // Ensure SantriInternal exists base record
@@ -120,6 +146,16 @@ export async function POST(request: Request) {
             }
           })
         );
+
+        const activeSesiId = activeSesiByDufah.get(targetDufah);
+        if (activeSesiId && finalProgramId) {
+          operations.push(
+            prisma.pesertaTauzi.updateMany({
+              where: { sesiTauziId: activeSesiId, santriId: id },
+              data: { programId: finalProgramId },
+            })
+          );
+        }
     }
 
     // Upsert each santri inside a transaction

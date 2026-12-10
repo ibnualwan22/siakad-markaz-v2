@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { jalankanSyncSantri } from "@/lib/sync-santri";
 import { buildProgramMaps, resolveProgramSiakad } from "@/lib/program-resolve";
+import {
+  isAkbarnasProgramName,
+  resolveAkbarnasCarryOver,
+  syncProgramsFromPpdb,
+} from "@/lib/program-sync";
 
 const WEBHOOK_SECRET = process.env.PPDB_WEBHOOK_SECRET;
 
@@ -46,6 +51,15 @@ export async function POST(req: NextRequest) {
         newDufahCount: hasil.newDufahCount,
         deactivatedCount: hasil.deactivatedCount,
         timestamp: hasil.timestamp,
+      });
+    }
+
+    // 3b. Mode sinkronisasi master program PPDB -> SIAKAD
+    if (action === "sync_programs") {
+      const hasil = await syncProgramsFromPpdb();
+      return NextResponse.json({
+        success: true,
+        ...hasil,
       });
     }
 
@@ -116,6 +130,8 @@ export async function POST(req: NextRequest) {
 
       // Fetch programAktif + siakadProgramNama dari PPDB dengan helper mapping tunggal
       let mappedProgId: string | null = null;
+      let ppdbProgramDurasi: number | null = null;
+      let allProgsCache: Array<{ id: string; nama_indo: string; kategori: string }> | null = null;
       try {
         const PPDB_BASE_URL = process.env.PPDB_BASE_URL || 'https://ppdb.markazarabiyah.site';
         const PPDB_SIAKAD_KEY = process.env.PPDB_SIAKAD_API_KEY || '';
@@ -129,16 +145,32 @@ export async function POST(req: NextRequest) {
             const progName = progData?.data?.programAktif;
             const siakadProgName = progData?.data?.siakadProgramNama;
             const kategoriProgram = progData?.data?.kategoriProgram;
+            const rawDurasi = progData?.data?.programAktifDurasi;
+            if (rawDurasi != null) {
+              ppdbProgramDurasi = Math.max(1, Number(rawDurasi) || 1);
+            }
             if (progName || siakadProgName || kategoriProgram) {
-              const allProgs = await prisma.program.findMany({
+              allProgsCache = await prisma.program.findMany({
                 select: { id: true, nama_indo: true, kategori: true },
               });
-              const resolved = resolveProgramSiakad(
-                buildProgramMaps(allProgs),
+              let resolved = resolveProgramSiakad(
+                buildProgramMaps(allProgsCache),
                 progName,
                 kategoriProgram,
                 siakadProgName,
               );
+              if (!resolved && (progName || siakadProgName)) {
+                await syncProgramsFromPpdb();
+                allProgsCache = await prisma.program.findMany({
+                  select: { id: true, nama_indo: true, kategori: true },
+                });
+                resolved = resolveProgramSiakad(
+                  buildProgramMaps(allProgsCache),
+                  progName,
+                  kategoriProgram,
+                  siakadProgName,
+                );
+              }
               if (resolved) mappedProgId = resolved;
             }
           }
@@ -194,41 +226,82 @@ export async function POST(req: NextRequest) {
           where: { santriId: santri.nis, dufahNama: dufahNama }
         });
 
+        const loadAkbarnasProgramIds = async () => {
+          const progs =
+            allProgsCache ||
+            (await prisma.program.findMany({
+              select: { id: true, nama_indo: true, kategori: true },
+            }));
+          return new Set(
+            progs.filter((p) => isAkbarnasProgramName(p.nama_indo)).map((p) => p.id)
+          );
+        };
+
         if (!riwayat) {
-          const santriRiwayats = await prisma.riwayatSantri.findMany({
-            where: { santriId: santri.nis },
-            include: { program: true, kelas: true, dufah: { select: { akbarnasBulan: true } } },
-            orderBy: { id: 'desc' }
+          const [santriRiwayats, akbarnasProgramIds] = await Promise.all([
+            prisma.riwayatSantri.findMany({
+              where: { santriId: santri.nis },
+              include: { program: true, kelas: true, dufah: { select: { akbarnasBulan: true } } },
+            }),
+            loadAkbarnasProgramIds(),
+          ]);
+
+          const carryOver = resolveAkbarnasCarryOver({
+            previousRiwayats: santriRiwayats,
+            targetDufahNama: dufahNama,
+            mappedProgramId: mappedProgId,
+            akbarnasProgramIds,
           });
-
-          let programId = mappedProgId;
-          let kelasId = null;
-
-          const pastAkbarnas = santriRiwayats.find(r => r.program?.nama_indo.toLowerCase().includes("akbarnas"));
-          const pastWasBulan2 = pastAkbarnas?.dufah
-            ? pastAkbarnas.dufah.akbarnasBulan === 2
-            : Boolean(pastAkbarnas?.kelas?.is_akbarnas_b2);
-          if (pastAkbarnas && !pastWasBulan2) {
-            // carry over
-            programId = pastAkbarnas.programId;
-            kelasId = pastAkbarnas.kelasId;
-          }
 
           await prisma.riwayatSantri.create({
             data: {
               santriId: santri.nis,
               dufahNama: dufahNama,
-              programId: programId,
-              kelasId: kelasId,
+              programId: carryOver ? carryOver.programId : mappedProgId,
+              kelasId: carryOver ? carryOver.kelasId : null,
+              ppdbProgramDurasi: ppdbProgramDurasi,
               is_tasmi: false,
               status_kelulusan: "TIDAK_LULUS"
             }
           });
-        } else if (mappedProgId && !riwayat.programId) {
-          await prisma.riwayatSantri.update({
-            where: { id: riwayat.id },
-            data: { programId: mappedProgId }
-          });
+        } else {
+          const dataToUpdate: {
+            programId?: string;
+            kelasId?: string | null;
+            ppdbProgramDurasi?: number;
+          } = {};
+
+          if (mappedProgId && !riwayat.programId) {
+            const [santriRiwayats, akbarnasProgramIds] = await Promise.all([
+              prisma.riwayatSantri.findMany({
+                where: { santriId: santri.nis },
+                include: { program: true, kelas: true, dufah: { select: { akbarnasBulan: true } } },
+              }),
+              loadAkbarnasProgramIds(),
+            ]);
+            const carryOver = resolveAkbarnasCarryOver({
+              previousRiwayats: santriRiwayats,
+              targetDufahNama: dufahNama,
+              mappedProgramId: mappedProgId,
+              akbarnasProgramIds,
+            });
+            if (carryOver) {
+              dataToUpdate.programId = carryOver.programId;
+              if (!riwayat.kelasId) dataToUpdate.kelasId = carryOver.kelasId;
+            } else {
+              dataToUpdate.programId = mappedProgId;
+            }
+          }
+          if (ppdbProgramDurasi != null && riwayat.ppdbProgramDurasi == null) {
+            dataToUpdate.ppdbProgramDurasi = ppdbProgramDurasi;
+          }
+
+          if (Object.keys(dataToUpdate).length > 0) {
+            await prisma.riwayatSantri.update({
+              where: { id: riwayat.id },
+              data: dataToUpdate,
+            });
+          }
         }
       }
 

@@ -59,6 +59,7 @@ type ProgramItem = {
   nama_arab: string;
   kkm: number;
   kategori?: string;
+  durasiBulan?: number;
   programMapels: MapelItem[];
   _count: { riwayatRecords: number };
 };
@@ -329,10 +330,12 @@ function ProgramCard({
   const [editNamaArab, setEditNamaArab] = useState(program.nama_arab);
   const [editKkm, setEditKkm] = useState(String(program.kkm));
   const [editKategori, setEditKategori] = useState(program.kategori ?? "REGULER");
+  const [editDurasi, setEditDurasi] = useState(String(program.durasiBulan ?? 1));
   const [savingProgram, setSavingProgram] = useState(false);
   const [programNama, setProgramNama] = useState(program.nama_indo);
   const [programNamaArab, setProgramNamaArab] = useState(program.nama_arab);
   const [programKategori, setProgramKategori] = useState(program.kategori ?? "REGULER");
+  const [programDurasi, setProgramDurasi] = useState(program.durasiBulan ?? 1);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -460,6 +463,7 @@ function ProgramCard({
           nama_arab: editNamaArab.trim(),
           kkm: Number(editKkm),
           kategori: editKategori,
+          durasiBulan: Math.max(1, Number(editDurasi) || 1),
         }),
       });
       const data = await res.json();
@@ -471,6 +475,7 @@ function ProgramCard({
       setProgramNama(editNamaIndo.trim());
       setProgramNamaArab(editNamaArab.trim());
       setProgramKategori(editKategori);
+      setProgramDurasi(Math.max(1, Number(editDurasi) || 1));
       setEditingProgram(false);
       onReload();
     } finally {
@@ -492,6 +497,9 @@ function ProgramCard({
                 : "bg-[var(--color-primary-50)] text-[var(--color-primary)]"
             }`}>
               {programKategori === "TURATS" ? "Turats" : programKategori === "HUFADZ" ? "Hufadz" : "Reguler"}
+            </span>
+            <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              {programDurasi} Bln
             </span>
           </div>
           <p className="text-xs text-[var(--color-text-subtle)] truncate" dir="rtl">{programNamaArab}</p>
@@ -537,13 +545,21 @@ function ProgramCard({
                 onChange={(e) => setEditNamaArab(e.target.value)}
                 className="w-full rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2 text-sm outline-none focus:border-amber-400"
               />
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
                 <label className="text-sm font-semibold text-[var(--color-text-muted)] whitespace-nowrap">KKM :</label>
                 <input
                   type="number"
                   min={0} max={100}
                   value={editKkm}
                   onChange={(e) => setEditKkm(e.target.value)}
+                  className="w-20 rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2 text-sm text-center font-bold outline-none focus:border-amber-400"
+                />
+                <label className="text-sm font-semibold text-[var(--color-text-muted)] whitespace-nowrap ml-2">Durasi (Bln) :</label>
+                <input
+                  type="number"
+                  min={1} max={24}
+                  value={editDurasi}
+                  onChange={(e) => setEditDurasi(e.target.value)}
                   className="w-20 rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2 text-sm text-center font-bold outline-none focus:border-amber-400"
                 />
               </div>
@@ -756,6 +772,7 @@ export function ProgramMapelManager({ initialPrograms }: { initialPrograms: Prog
   const [newNamaArab, setNewNamaArab] = useState("");
   const [newKkm, setNewKkm] = useState("60");
   const [newKategori, setNewKategori] = useState("REGULER");
+  const [newDurasi, setNewDurasi] = useState("1");
   const [addingProgram, setAddingProgram] = useState(false);
 
   const handleAddProgram = async () => {
@@ -769,7 +786,13 @@ export function ProgramMapelManager({ initialPrograms }: { initialPrograms: Prog
       const res = await fetch("/api/admin/program", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nama_indo: newNamaIndo.trim(), nama_arab: newNamaArab.trim(), kkm: Number(newKkm), kategori: newKategori }),
+        body: JSON.stringify({
+          nama_indo: newNamaIndo.trim(),
+          nama_arab: newNamaArab.trim(),
+          kkm: Number(newKkm),
+          kategori: newKategori,
+          durasiBulan: Math.max(1, Number(newDurasi) || 1),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -777,7 +800,7 @@ export function ProgramMapelManager({ initialPrograms }: { initialPrograms: Prog
         return;
       }
       toast.success("Program berhasil ditambahkan!", { id: toastId });
-      setNewNamaIndo(""); setNewNamaArab(""); setNewKkm("60"); setNewKategori("REGULER");
+      setNewNamaIndo(""); setNewNamaArab(""); setNewKkm("60"); setNewKategori("REGULER"); setNewDurasi("1");
       setShowAddProgram(false);
       router.refresh();
     } finally {
@@ -825,13 +848,21 @@ export function ProgramMapelManager({ initialPrograms }: { initialPrograms: Prog
               onChange={(e) => setNewNamaArab(e.target.value)}
               className="rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[var(--color-primary)]"
             />
-            <div className="sm:col-span-2 flex items-center gap-3">
+            <div className="sm:col-span-2 flex items-center gap-3 flex-wrap">
               <label className="text-sm font-semibold text-[var(--color-text-muted)] whitespace-nowrap">KKM :</label>
               <input
                 type="number"
                 min={0} max={100}
                 value={newKkm}
                 onChange={(e) => setNewKkm(e.target.value)}
+                className="w-24 rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2.5 text-sm text-center font-bold outline-none focus:border-[var(--color-primary)]"
+              />
+              <label className="text-sm font-semibold text-[var(--color-text-muted)] whitespace-nowrap ml-2">Durasi (Bln) :</label>
+              <input
+                type="number"
+                min={1} max={24}
+                value={newDurasi}
+                onChange={(e) => setNewDurasi(e.target.value)}
                 className="w-24 rounded-xl border border-[var(--color-surface-dark)] bg-white px-3 py-2.5 text-sm text-center font-bold outline-none focus:border-[var(--color-primary)]"
               />
             </div>

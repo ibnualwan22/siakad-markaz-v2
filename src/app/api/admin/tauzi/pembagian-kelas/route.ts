@@ -4,6 +4,11 @@ import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
 import { calcAkumulatif } from "@/lib/grade-calculator";
 import type { TauziSantriItem } from "@/lib/tauzi-plotting";
+import {
+  cekBatasDurasiGantiProgram,
+  getDurasiAsalRiwayat,
+  validasiGantiProgram,
+} from "@/lib/program-change";
 
 function parseDufahNum(nama: string): number {
   const m = String(nama || "").match(/(\d+)\s*$/);
@@ -390,6 +395,20 @@ export async function POST(request: Request) {
 
       const cleanProgramId = programId && programId.trim() !== "" ? programId.trim() : null;
 
+      if (cleanProgramId) {
+        const validation = await validasiGantiProgram({
+          santriId,
+          dufahNama,
+          targetProgramId: cleanProgramId,
+        });
+        if (!validation.ok) {
+          return NextResponse.json(
+            { error: validation.error },
+            { status: validation.status }
+          );
+        }
+      }
+
       await prisma.$transaction(async (tx) => {
         const existingRw = await tx.riwayatSantri.findUnique({
           where: { santriId_dufahNama: { santriId, dufahNama } },
@@ -457,6 +476,67 @@ export async function POST(request: Request) {
           { error: `Duf'ah "${dufahNama}" tidak ditemukan` },
           { status: 404 }
         );
+      }
+
+      // Validasi batas durasi (program 1 bulan tidak boleh diploting ke program > 1 bulan)
+      const allPlottingSantriIds = Array.from(
+        new Set(
+          programPayloads.flatMap((p) =>
+            (p.classes || []).flatMap((c) =>
+              (c.santriIds || []).filter((id) => typeof id === "string" && id.trim() !== "")
+            )
+          )
+        )
+      );
+      const targetProgramIds = Array.from(
+        new Set(programPayloads.map((p) => p.programId).filter(Boolean))
+      );
+
+      if (allPlottingSantriIds.length > 0 && targetProgramIds.length > 0) {
+        const [targetProgs, existingRwList, santriList] = await Promise.all([
+          prisma.program.findMany({
+            where: { id: { in: targetProgramIds } },
+            select: { id: true, nama_indo: true, durasiBulan: true },
+          }),
+          prisma.riwayatSantri.findMany({
+            where: { dufahNama, santriId: { in: allPlottingSantriIds } },
+            select: {
+              santriId: true,
+              programId: true,
+              ppdbProgramDurasi: true,
+              program: { select: { durasiBulan: true } },
+            },
+          }),
+          prisma.santriInternal.findMany({
+            where: { id: { in: allPlottingSantriIds } },
+            select: { id: true, nama: true },
+          }),
+        ]);
+        const progById = new Map(targetProgs.map((p) => [p.id, p]));
+        const rwBySantri = new Map(existingRwList.map((r) => [r.santriId, r]));
+        const namaBySantri = new Map(santriList.map((s) => [s.id, s.nama || s.id]));
+
+        for (const pp of programPayloads) {
+          const targetProg = progById.get(pp.programId);
+          if (!targetProg) continue;
+          for (const cls of pp.classes || []) {
+            for (const sid of cls.santriIds || []) {
+              const rw = rwBySantri.get(sid);
+              if (rw?.programId === targetProg.id) continue;
+              const cek = cekBatasDurasiGantiProgram({
+                durasiAsal: getDurasiAsalRiwayat(rw),
+                durasiTujuan: targetProg.durasiBulan,
+                namaProgramTujuan: targetProg.nama_indo,
+              });
+              if (!cek.ok) {
+                return NextResponse.json(
+                  { error: `${namaBySantri.get(sid) || sid}: ${cek.error}` },
+                  { status: 400 }
+                );
+              }
+            }
+          }
+        }
       }
 
       const summary = await prisma.$transaction(

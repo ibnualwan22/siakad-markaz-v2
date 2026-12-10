@@ -1,7 +1,20 @@
 import prisma from "@/lib/prisma";
 import { buildProgramMaps, resolveProgramSiakad } from "@/lib/program-resolve";
+import {
+  isAkbarnasProgramName,
+  resolveAkbarnasCarryOver,
+  syncProgramsFromPpdb,
+} from "@/lib/program-sync";
 
 const PPDB_URL = process.env.NEXT_PUBLIC_PPDB_URL || "https://ppdb.markazarabiyah.site";
+
+type ApiProgramInfo = {
+  id?: string;
+  nama?: string | null;
+  kategoriProgram?: string | null;
+  siakadProgramNama?: string | null;
+  durasiBulan?: number | null;
+};
 
 type ApiSantriResponse = {
   id: string;
@@ -15,8 +28,10 @@ type ApiSantriResponse = {
   noWaWali?: string | null;
   kabupaten?: string | null;
   riwayat?: Array<{
+    id?: string;
     status?: string;
     bulanKe?: number;
+    program?: ApiProgramInfo | null;
     dufah?: {
       nama?: string;
       isActive?: boolean;
@@ -38,6 +53,8 @@ type ApiSantriResponse = {
   kategori?: string;
   kategoriProgram?: string;
   programAktif?: string | null;
+  program?: ApiProgramInfo | null;
+  programAktifObj?: ApiProgramInfo | null;
 };
 
 export interface HasilSyncSantri {
@@ -194,6 +211,7 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
 
     // ===== 2. Upsert semua santri ke SantriInternal =====
     const syncedActiveIds = new Set<string>();
+    const santriBulkProgramMap = new Map<string, ApiProgramInfo>();
 
     for (const santri of validSantri) {
       // Hanya proses riwayat pada Duf'ah yang sedang AKTIF di PPDB (dufah.isActive !== false).
@@ -276,6 +294,14 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
         },
       });
       syncedActiveIds.add(santri.nis as string);
+      const bulkProg =
+        santri.programAktifObj ||
+        (targetRiwayat as any).program ||
+        santri.program ||
+        null;
+      if (bulkProg && (bulkProg.nama || bulkProg.siakadProgramNama || bulkProg.kategoriProgram)) {
+        santriBulkProgramMap.set(santri.nis as string, bulkProg);
+      }
       syncedCount++;
     }
 
@@ -311,6 +337,9 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
       deactivatedCount = updateResult.count;
     }
 
+    // ===== 2.8 Sinkronisasi Master Program PPDB -> SIAKAD (auto-create program baru + durasiBulan) =====
+    await syncProgramsFromPpdb();
+
     // ===== 3. Auto-create RiwayatSantri untuk santri aktif yang belum ada =====
     const activeSantriList = await prisma.santriInternal.findMany({
       where: {
@@ -331,82 +360,97 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
         where: {
           santriId: { in: activeSantriWithDufah.map((s) => s.id) },
         },
-        select: { santriId: true, dufahNama: true, programId: true, kelasId: true, is_tasmi: true },
-        orderBy: { id: "desc" },
+        select: {
+          santriId: true,
+          dufahNama: true,
+          programId: true,
+          kelasId: true,
+          ppdbProgramDurasi: true,
+          is_tasmi: true,
+        },
       });
 
-      const riwayatSet = new Set(
-        existingRiwayat.map((r) => `${r.santriId}_${r.dufahNama}`)
+      const existingBySantriDufah = new Map(
+        existingRiwayat.map((r) => [`${r.santriId}_${r.dufahNama}`, r])
       );
 
-      // For Akbarnas auto-carry-over
+      // Riwayat historis untuk mengecek kelayakan carry-over Akbarnas Bulan 1 -> Bulan 2
       const previousRiwayats = await prisma.riwayatSantri.findMany({
         where: {
           santriId: { in: activeSantriWithDufah.map((s) => s.id) },
         },
-        include: { program: true, kelas: true, dufah: { select: { akbarnasBulan: true } } },
-        orderBy: { id: "desc" },
+        include: {
+          program: { select: { nama_indo: true } },
+          kelas: { select: { is_akbarnas_b2: true } },
+          dufah: { select: { akbarnasBulan: true } },
+        },
       });
 
-      const santriToAkbarnasClass = new Map<
+      const prevRiwayatsBySantri = new Map<string, typeof previousRiwayats>();
+      for (const pr of previousRiwayats) {
+        const list = prevRiwayatsBySantri.get(pr.santriId) || [];
+        list.push(pr);
+        prevRiwayatsBySantri.set(pr.santriId, list);
+      }
+
+      const allPrograms = await prisma.program.findMany({
+        select: { id: true, nama_indo: true, kategori: true },
+      });
+      const programMaps = buildProgramMaps(allPrograms);
+      const akbarnasProgramIds = new Set(
+        allPrograms.filter((p) => isAkbarnasProgramName(p.nama_indo)).map((p) => p.id)
+      );
+
+      // ===== Resolve programAktif dari bulk payload PPDB (atau fallback ke per-santri status endpoint) =====
+      const PPDB_BASE_URL = process.env.PPDB_BASE_URL || "https://ppdb.markazarabiyah.site";
+      const PPDB_SIAKAD_KEY = process.env.PPDB_SIAKAD_API_KEY || "";
+
+      const santriProgramMap = new Map<
         string,
-        { programId: string; kelasId: string }
+        { programId: string | null; durasiBulan: number | null }
       >();
 
-      for (const pr of previousRiwayats) {
-        if (
-          !santriToAkbarnasClass.has(pr.santriId) &&
-          pr.program &&
-          pr.program.nama_indo.toLowerCase().includes("akbarnas")
-        ) {
-          // Prioritaskan sumber kebenaran global Dufah.akbarnasBulan (fallback ke flag kelas)
-          const wasBulan2 = pr.dufah
-            ? pr.dufah.akbarnasBulan === 2
-            : Boolean(pr.kelas?.is_akbarnas_b2);
-          if (pr.kelasId && pr.programId && !wasBulan2) {
-            santriToAkbarnasClass.set(pr.santriId, {
-              programId: pr.programId,
-              kelasId: pr.kelasId,
-            });
-          }
+      // Ambil santri yang belum punya riwayat pada Duf'ah aktif ini, atau programId/ppdbProgramDurasi masih null
+      const santriNeedingProgram = activeSantriWithDufah.filter((s) => {
+        const currentRec = existingBySantriDufah.get(`${s.id}_${s.dufahNama}`);
+        return !currentRec || !currentRec.programId || currentRec.ppdbProgramDurasi == null;
+      });
+
+      const santriNeedingFallbackFetch: typeof santriNeedingProgram = [];
+
+      for (const s of santriNeedingProgram) {
+        const bulkProg = santriBulkProgramMap.get(s.id);
+        if (bulkProg) {
+          const mappedId =
+            resolveProgramSiakad(
+              programMaps,
+              bulkProg.nama,
+              bulkProg.kategoriProgram,
+              bulkProg.siakadProgramNama
+            ) || null;
+          const durasiBulan =
+            bulkProg.durasiBulan != null
+              ? Math.max(1, Number(bulkProg.durasiBulan) || 1)
+              : null;
+          santriProgramMap.set(s.id, { programId: mappedId, durasiBulan });
+        } else {
+          santriNeedingFallbackFetch.push(s);
         }
       }
 
-      // Map untuk matching program berdasarkan nama string dari PPDB.
-      // Nama PPDB tidak selalu sama dengan nama Siakad (mis. PPDB
-      // "Markaz Huffadz" vs Siakad "Hufadz") — resolveProgramSiakad memakai
-      // kategoriProgram PPDB sebagai fallback bila nama tak cocok dan
-      // kategorinya unik di Siakad (lihat lib/program-resolve).
-      const allPrograms = await prisma.program.findMany({ select: { id: true, nama_indo: true, kategori: true } });
-      const programMaps = buildProgramMaps(allPrograms);
-
-      // ===== Fetch programAktif dari PPDB per-santri status endpoint =====
-      // API bulk PPDB hanya mengembalikan programId (UUID PPDB, bukan SIAKAD).
-      // Endpoint /api/integrasi/siakad/status?nis=xxx mengembalikan "programAktif" sebagai NAMA string + "kategoriProgram".
-      const PPDB_BASE_URL = process.env.PPDB_BASE_URL || 'https://ppdb.markazarabiyah.site';
-      const PPDB_SIAKAD_KEY = process.env.PPDB_SIAKAD_API_KEY || '';
-
-      const santriProgramMap = new Map<string, string>();
-
-      // Ambil santri yang programnya masih null (baik yang sudah ada riwayat maupun yang baru)
-      const santriNeedingProgram = activeSantriWithDufah.filter(s => {
-        const existingRec = existingRiwayat.find(r => r.santriId === s.id);
-        return !existingRec?.programId && !santriToAkbarnasClass.has(s.id);
-      });
-
-      // Fetch data per-santri secara paralel (batch 10)
+      // Fallback fetch per-santri secara paralel (batch 10) hanya bila payload bulk belum membawa program
       const BATCH_SIZE = 10;
-      for (let i = 0; i < santriNeedingProgram.length; i += BATCH_SIZE) {
-        const batch = santriNeedingProgram.slice(i, i + BATCH_SIZE);
-        const results = await Promise.allSettled(
+      for (let i = 0; i < santriNeedingFallbackFetch.length; i += BATCH_SIZE) {
+        const batch = santriNeedingFallbackFetch.slice(i, i + BATCH_SIZE);
+        await Promise.allSettled(
           batch.map(async (s) => {
             try {
               const res = await fetch(`${PPDB_BASE_URL}/api/integrasi/siakad/status?nis=${s.id}`, {
-                method: 'GET',
+                method: "GET",
                 headers: {
-                  'x-api-key': PPDB_SIAKAD_KEY,
-                  'Accept': 'application/json',
-                  'User-Agent': 'Mozilla/5.0',
+                  "x-api-key": PPDB_SIAKAD_KEY,
+                  Accept: "application/json",
+                  "User-Agent": "Mozilla/5.0",
                 },
                 signal: AbortSignal.timeout(5000),
               });
@@ -415,9 +459,14 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
                 const progName = data?.data?.programAktif;
                 const siakadProgName = data?.data?.siakadProgramNama;
                 const kategoriProgram = data?.data?.kategoriProgram;
-                const mappedId = resolveProgramSiakad(programMaps, progName, kategoriProgram, siakadProgName);
-                if (mappedId) {
-                  santriProgramMap.set(s.id, mappedId);
+                const rawDurasi = data?.data?.programAktifDurasi;
+                const mappedId =
+                  resolveProgramSiakad(programMaps, progName, kategoriProgram, siakadProgName) ||
+                  null;
+                const durasiBulan =
+                  rawDurasi != null ? Math.max(1, Number(rawDurasi) || 1) : null;
+                if (mappedId || durasiBulan != null) {
+                  santriProgramMap.set(s.id, { programId: mappedId, durasiBulan });
                 }
               }
             } catch {
@@ -429,21 +478,29 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
 
       // Setelah semua program di-resolve, buat riwayat baru untuk santri yang belum punya
       const missingRiwayat = activeSantriWithDufah.filter(
-        (s) => !riwayatSet.has(`${s.id}_${s.dufahNama}`)
+        (s) => !existingBySantriDufah.has(`${s.id}_${s.dufahNama}`)
       );
 
       if (missingRiwayat.length > 0) {
         await prisma.riwayatSantri.createMany({
           data: missingRiwayat.map((s) => {
-            const pastAkbarnas = santriToAkbarnasClass.get(s.id);
-            const activeProgramId = santriProgramMap.get(s.id) || null;
+            const resolved = santriProgramMap.get(s.id);
+            const activeProgramId = resolved?.programId || null;
+            const ppdbDurasi = resolved?.durasiBulan ?? null;
+            const carryOver = resolveAkbarnasCarryOver({
+              previousRiwayats: prevRiwayatsBySantri.get(s.id) || [],
+              targetDufahNama: s.dufahNama!,
+              mappedProgramId: activeProgramId,
+              akbarnasProgramIds,
+            });
 
-            if (pastAkbarnas) continuingAkbarnasCount++;
+            if (carryOver) continuingAkbarnasCount++;
             return {
               santriId: s.id,
               dufahNama: s.dufahNama!,
-              programId: pastAkbarnas ? pastAkbarnas.programId : activeProgramId,
-              kelasId: pastAkbarnas ? pastAkbarnas.kelasId : null,
+              programId: carryOver ? carryOver.programId : activeProgramId,
+              kelasId: carryOver ? carryOver.kelasId : null,
+              ppdbProgramDurasi: ppdbDurasi,
               is_tasmi: false,
               status_kelulusan: "TIDAK_LULUS",
             };
@@ -453,18 +510,45 @@ export async function jalankanSyncSantri(): Promise<HasilSync> {
         newRiwayatCount = missingRiwayat.length;
       }
 
-      // Update RiwayatSantri yang sudah ada jika programnya masih kosong (null)
-      const existingWithNullProgram = existingRiwayat.filter(r => r.programId === null);
-      for (const [nis, mappedProgId] of santriProgramMap.entries()) {
-        const matching = existingWithNullProgram.filter(r => r.santriId === nis);
-        if (matching.length > 0) {
+      // Update RiwayatSantri pada Duf'ah aktif hanya jika programId / ppdbProgramDurasi masih kosong.
+      // Program yang sudah terisi (atau sudah diubah manual di SIAKAD) TIDAK ditimpa.
+      for (const s of activeSantriWithDufah) {
+        const cur = existingBySantriDufah.get(`${s.id}_${s.dufahNama}`);
+        if (!cur) continue;
+        const resolved = santriProgramMap.get(s.id);
+        if (!resolved) continue;
+
+        const dataToUpdate: {
+          programId?: string;
+          kelasId?: string | null;
+          ppdbProgramDurasi?: number;
+        } = {};
+
+        if (!cur.programId && resolved.programId) {
+          const carryOver = resolveAkbarnasCarryOver({
+            previousRiwayats: prevRiwayatsBySantri.get(s.id) || [],
+            targetDufahNama: s.dufahNama!,
+            mappedProgramId: resolved.programId,
+            akbarnasProgramIds,
+          });
+          if (carryOver) {
+            dataToUpdate.programId = carryOver.programId;
+            if (!cur.kelasId) dataToUpdate.kelasId = carryOver.kelasId;
+          } else {
+            dataToUpdate.programId = resolved.programId;
+          }
+        }
+        if (cur.ppdbProgramDurasi == null && resolved.durasiBulan != null) {
+          dataToUpdate.ppdbProgramDurasi = resolved.durasiBulan;
+        }
+
+        if (Object.keys(dataToUpdate).length > 0) {
           await prisma.riwayatSantri.updateMany({
             where: {
-              santriId: nis,
-              dufahNama: { in: matching.map(m => m.dufahNama) },
-              programId: null
+              santriId: s.id,
+              dufahNama: s.dufahNama!,
             },
-            data: { programId: mappedProgId }
+            data: dataToUpdate,
           });
         }
       }

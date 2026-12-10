@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { checkPermission } from "@/lib/permission";
 import { getSession } from "@/lib/auth";
+import { validasiGantiProgram } from "@/lib/program-change";
 
 export async function PUT(
   request: Request,
@@ -65,6 +66,18 @@ export async function PUT(
 
     if (!program) {
       return NextResponse.json({ error: "Program tidak ditemukan." }, { status: 404 });
+    }
+
+    const durationValidation = await validasiGantiProgram({
+      santriId,
+      dufahNama: targetDufah,
+      targetProgramId: program.id,
+    });
+    if (!durationValidation.ok) {
+      return NextResponse.json(
+        { error: durationValidation.error },
+        { status: durationValidation.status }
+      );
     }
 
     const nilaiList = payload.nilaiList ?? [];

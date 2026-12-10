@@ -436,46 +436,7 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
     munaqosahListBySantri.get(m.santriId)!.push(m);
   }
 
-  let riwayatList = [...initialRiwayatList];
-  const toCreate: any[] = [];
-
-  for (const masterSantri of masterSantriList) {
-    if (!masterSantri.isAktif && !masterSantri.isCheckedOut) continue;
-    const currentRiwayat = riwayatList.find(r => r.santriId === masterSantri.id && r.dufahNama === masterSantri.dufahNama);
-    if (!currentRiwayat) {
-      const historicalAkbarnas = riwayatList.filter(
-        r => r.santriId === masterSantri.id && r.program?.nama_indo.toLowerCase().includes("akbarnas")
-      );
-      if (historicalAkbarnas.length === 1) {
-        const prev = historicalAkbarnas[0];
-        toCreate.push({
-          santriId: masterSantri.id,
-          dufahNama: masterSantri.dufahNama,
-          programId: prev.programId,
-          kelasId: prev.kelasId,
-          is_tasmi: prev.is_tasmi,
-          status_kelulusan: "BELUM_LULUS"
-        });
-      }
-    }
-  }
-
-  if (toCreate.length > 0) {
-    await prisma.riwayatSantri.createMany({ data: toCreate, skipDuplicates: true });
-    const newRiwayats = await prisma.riwayatSantri.findMany({
-      where: {
-        OR: toCreate.map(tc => ({ santriId: tc.santriId, dufahNama: tc.dufahNama }))
-      },
-      include: {
-        program: {
-          include: programInclude,
-        },
-        kelas: true,
-        nilaiList: true,
-      },
-    });
-    riwayatList = [...riwayatList, ...newRiwayats];
-  }
+  const riwayatList = [...initialRiwayatList];
 
   // Map riwayat by santriId + dufahNama
   const riwayatMap = new Map<string, typeof riwayatList[0]>();
@@ -522,11 +483,28 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
       const canPrintMcSyahadah = isBulanPertamaAkbarnas && mcTerisi;
 
       if (isAkbarnas && riwayat) {
-        // Cari semua riwayat santri ini yg programnya Akbarnas
-        const historical = riwayatList.filter(
-          r => r.santriId === masterSantri.id &&
-            r.program?.nama_indo.toLowerCase().includes("akbarnas")
-        );
+        // Kumpulkan nilai Akbarnas untuk pasangan periode aktif (Bulan 1 + Bulan 2 jika ada).
+        // Jika riwayat saat ini di Duf'ah Bulan 2, ambil juga tepat 1 riwayat Akbarnas sebelumnya.
+        const parseDufahNum = (name: string) => {
+          const m = String(name || "").match(/(\d+)\s*$/);
+          if (m) return parseInt(m[1], 10);
+          const anyM = String(name || "").match(/(\d+)/);
+          return anyM ? parseInt(anyM[1], 10) : 0;
+        };
+        const currNum = parseDufahNum(riwayat.dufahNama);
+        const prevAkbarnas =
+          riwayatAkbarnasBulan === 2
+            ? riwayatList
+                .filter(
+                  (r) =>
+                    r.santriId === masterSantri.id &&
+                    r.id !== riwayat.id &&
+                    r.program?.nama_indo.toLowerCase().includes("akbarnas") &&
+                    (currNum === 0 || parseDufahNum(r.dufahNama) < currNum)
+                )
+                .sort((a, b) => parseDufahNum(b.dufahNama) - parseDufahNum(a.dufahNama))[0] ?? null
+            : null;
+        const historical = prevAkbarnas ? [prevAkbarnas, riwayat] : [riwayat];
 
         // Kumpulkan nilaiList dari semua riwayat
         const allNilaiRecords: any[] = [];

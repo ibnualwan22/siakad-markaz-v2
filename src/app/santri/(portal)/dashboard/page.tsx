@@ -425,57 +425,84 @@ export default function SantriDashboardPage() {
               <div>
                 <h3 className="font-bold text-sm" style={{ color: "var(--color-text)" }}>Program Pembelajaran</h3>
                 <p className="text-[11px] font-semibold" style={{ color: "var(--color-text-muted)" }}>
-                  {tauziData.riwayat?.program?.nama_indo ? 'Pilih ulang jika ingin mengubah kategori' : 'Silakan pilih kategori/program tujuan Anda'}
+                  {tauziData.tauziAktif
+                    ? (tauziData.riwayat?.program?.nama_indo ? 'Pilih ulang jika ingin mengubah kategori' : 'Silakan pilih kategori/program tujuan Anda')
+                    : 'Program aktif pada periode berjalan'}
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3 mt-auto">
-              <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pilih Tujuan Program Anda</label>
-              <select
-                value={selectedTauziProg}
-                onChange={e => setSelectedTauziProg(e.target.value)}
-                className="neu-input w-full p-2.5 text-sm font-bold"
-                style={{ color: "var(--color-text)" }}
-              >
-                <option value="">-- Pilih Kategori Program --</option>
-                {tauziData.programs.map((p: any) => <option key={p.id} value={p.id}>{p.nama_indo}</option>)}
-              </select>
-              <button
-                onClick={async () => {
-                  if (!selectedTauziProg) return;
-                  setSubmittingTauzi(true);
-                  try {
-                    const res = await fetch("/api/santri/me/tauzi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ programId: selectedTauziProg }) });
-                    if (res.ok) {
-                      const updated = await res.json();
-                      setTauziData((prev: any) => ({ ...prev, riwayat: updated.riwayat }));
-                      alert("Berhasil menyimpan program Anda!");
-                      window.location.reload();
-                    } else {
-                      alert("Gagal menyimpan program. Silakan coba lagi.");
-                    }
-                  } finally { setSubmittingTauzi(false); }
-                }}
-                disabled={!selectedTauziProg || submittingTauzi || selectedTauziProg === tauziData.riwayat?.programId}
-                className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all ${(!selectedTauziProg || submittingTauzi || selectedTauziProg === tauziData.riwayat?.programId) ? "bg-gray-100 text-gray-400" : "neu-button-primary"}`}
-              >
-                {submittingTauzi ? "Menyimpan..." : (selectedTauziProg === tauziData.riwayat?.programId ? "Program Telah Disimpan" : "Simpan Pilihan Program")}
-              </button>
+            {tauziData.tauziAktif ? (
+              <div className="space-y-3 mt-auto">
+                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pilih Tujuan Program Anda</label>
+                <select
+                  value={selectedTauziProg}
+                  onChange={e => setSelectedTauziProg(e.target.value)}
+                  className="neu-input w-full p-2.5 text-sm font-bold"
+                  style={{ color: "var(--color-text)" }}
+                >
+                  <option value="">-- Pilih Kategori Program --</option>
+                  {tauziData.programs.map((p: any) => {
+                    const durasiAsal = Number(tauziData.durasiAsal ?? 1);
+                    const durasiTujuan = Number(p.durasiBulan ?? 1);
+                    const isCurrent = p.id === tauziData.riwayat?.programId;
+                    const blockedByDurasi = !isCurrent && durasiAsal <= 1 && durasiTujuan > 1;
+                    return (
+                      <option key={p.id} value={p.id} disabled={blockedByDurasi}>
+                        {p.nama_indo}{blockedByDurasi ? ` (${durasiTujuan} Bln — khusus paket > 1 bulan)` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  onClick={async () => {
+                    if (!selectedTauziProg) return;
+                    setSubmittingTauzi(true);
+                    try {
+                      const res = await fetch("/api/santri/me/tauzi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ programId: selectedTauziProg }) });
+                      if (res.ok) {
+                        const updated = await res.json();
+                        setTauziData((prev: any) => ({ ...prev, riwayat: updated.riwayat }));
+                        alert("Berhasil menyimpan program Anda!");
+                        window.location.reload();
+                      } else {
+                        const errData = await res.json().catch(() => null);
+                        alert(errData?.error || "Gagal menyimpan program. Silakan coba lagi.");
+                      }
+                    } finally { setSubmittingTauzi(false); }
+                  }}
+                  disabled={!selectedTauziProg || submittingTauzi || selectedTauziProg === tauziData.riwayat?.programId}
+                  className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all ${(!selectedTauziProg || submittingTauzi || selectedTauziProg === tauziData.riwayat?.programId) ? "bg-gray-100 text-gray-400" : "neu-button-primary"}`}
+                >
+                  {submittingTauzi ? "Menyimpan..." : (selectedTauziProg === tauziData.riwayat?.programId ? "Program Telah Disimpan" : "Simpan Pilihan Program")}
+                </button>
 
-              {tauziData.riwayat?.programId && (
-                <div className="pt-3 mt-1 border-t border-slate-200">
-                  <Link
-                    href="/tauzi/login"
-                    className="w-full inline-flex justify-center items-center gap-2 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md hover:scale-[1.02] hover:shadow-lg"
-                    style={{ background: "var(--color-primary)", color: "white" }}
-                  >
-                    <ClipboardList size={18} /> Mengerjakan Tauzi&apos; Fushul
-                  </Link>
-                  <p className="text-[10px] text-center mt-1.5 font-semibold" style={{ color: "var(--color-text-muted)" }}>Tekan tombol di atas untuk masuk ke portal ujian</p>
+                {tauziData.riwayat?.programId && (
+                  <div className="pt-3 mt-1 border-t border-slate-200">
+                    <Link
+                      href="/tauzi/login"
+                      className="w-full inline-flex justify-center items-center gap-2 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md hover:scale-[1.02] hover:shadow-lg"
+                      style={{ background: "var(--color-primary)", color: "white" }}
+                    >
+                      <ClipboardList size={18} /> Mengerjakan Tauzi&apos; Fushul
+                    </Link>
+                    <p className="text-[10px] text-center mt-1.5 font-semibold" style={{ color: "var(--color-text-muted)" }}>Tekan tombol di atas untuk masuk ke portal ujian</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2 mt-auto">
+                <div className="rounded-xl bg-white/80 px-3.5 py-2.5 border border-slate-200">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Program Saat Ini</p>
+                  <p className="text-sm font-bold mt-0.5" style={{ color: "var(--color-text)" }}>
+                    {tauziData.riwayat?.program?.nama_indo || "Belum ditentukan"}
+                  </p>
                 </div>
-              )}
-            </div>
+                <p className="text-[11px] font-semibold" style={{ color: "var(--color-text-muted)" }}>
+                  Pemilihan program dan tes Tauzi&apos; sedang tidak dibuka. Hubungi admin apabila ada kendala program.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { hasAnyPermission } from "@/lib/permission";
+import { normalizeSiakadKategori } from "@/lib/program-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { nama_indo, nama_arab, kkm, kategori } = body;
+    const { nama_indo, nama_arab, kkm, kategori, durasiBulan } = body;
 
     if (!nama_indo?.trim() || !nama_arab?.trim() || kkm == null) {
       return NextResponse.json({ error: "Semua field wajib diisi." }, { status: 400 });
@@ -68,12 +69,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Nama program sudah digunakan." }, { status: 400 });
     }
 
+    const parsedDurasi = durasiBulan != null ? Math.max(1, Number(durasiBulan) || 1) : 1;
+
     const program = await prisma.program.create({
       data: {
         nama_indo: nama_indo.trim(),
         nama_arab: nama_arab.trim(),
         kkm: Number(kkm),
-        kategori: kategori === "TURATS" ? "TURATS" : "REGULER",
+        kategori: normalizeSiakadKategori(kategori),
+        durasiBulan: parsedDurasi,
       },
     });
 

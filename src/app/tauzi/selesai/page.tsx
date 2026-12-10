@@ -107,6 +107,19 @@ export default function UjianSelesaiPage() {
                     {soal.isCorrect ? '+ Benar' : '- Salah'}
                   </div>
                 </div>
+                {soal.qiraah && (
+                  <div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1">
+                      {soal.qiraah.judul || "Teks Qiraah"}
+                    </div>
+                    <div
+                      dir="rtl"
+                      className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap"
+                      style={{ fontFamily: "'Amiri', 'Traditional Arabic', serif" }}
+                      dangerouslySetInnerHTML={{ __html: soal.qiraah.teks }}
+                    />
+                  </div>
+                )}
                 <h4 className="font-semibold text-gray-800 mb-4 whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: soal.pertanyaan }} />
                 
                 <div className="space-y-2">

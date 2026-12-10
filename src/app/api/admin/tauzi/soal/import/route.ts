@@ -105,11 +105,13 @@ export async function POST(request: Request) {
       sesiTauziId: string;
       programId: string;
       pertanyaan: string;
+      qiraahTeks: string;
       urutan: number;
       jawabanList: JawabanImport[];
     }
 
     let noColIdx = 0;
+    let qiraahColIdx = -1;
     let pertColIdx = 1;
     let kunciColIdx = 6;
     
@@ -119,6 +121,13 @@ export async function POST(request: Request) {
       const headerVal = String(headerCell?.v || "").toLowerCase().trim();
       if (headerVal === "no" || headerVal === "nomor") {
         noColIdx = c;
+      } else if (
+        headerVal.includes("qiraah") ||
+        headerVal.includes("qiroah") ||
+        headerVal.includes("bacaan") ||
+        headerVal.includes("wacana")
+      ) {
+        qiraahColIdx = c;
       } else if (headerVal.includes("pertanyaan") || headerVal.includes("soal")) {
         pertColIdx = c;
       } else if (headerVal.includes("kunci")) {
@@ -141,22 +150,27 @@ export async function POST(request: Request) {
       const urutanVal = urutanCell?.v ? parseInt(String(urutanCell.v)) : r;
 
       const pertanyaan = getRichTextFromCell(pertCell);
+      const qiraahCell = qiraahColIdx >= 0 ? ws[XLSX.utils.encode_cell({ r, c: qiraahColIdx })] : null;
+      const qiraahTeks = qiraahCell && qiraahCell.v ? getRichTextFromCell(qiraahCell) : "";
       const kunciCell = ws[XLSX.utils.encode_cell({ r, c: kunciColIdx })];
       const kunci = String(kunciCell?.w || kunciCell?.v || "").trim().toUpperCase(); 
 
       const jawabanArr: JawabanImport[] = [];
       
       // Loop tiap kolom opsi di antara Pertanyaan dan Kunci
+      let optIndex = 0;
       for (let c = pertColIdx + 1; c < kunciColIdx; c++) {
+         if (c === qiraahColIdx || c === noColIdx) continue;
          const opsiCell = ws[XLSX.utils.encode_cell({ r, c })];
-         const opsiLabel = LETTERS[c - (pertColIdx + 1)]; // 0->A, 1->B ...
+         const opsiLabel = LETTERS[optIndex]; // 0->A, 1->B ...
+         optIndex++;
          const teks = getRichTextFromCell(opsiCell);
          
          if (teks !== "") {
            jawabanArr.push({
              teks,
              isCorrect: kunci === opsiLabel,
-             urutan: c - pertColIdx // 1, 2, 3...
+             urutan: optIndex // 1, 2, 3...
            });
          }
       }
@@ -173,6 +187,7 @@ export async function POST(request: Request) {
         sesiTauziId,
         programId,
         pertanyaan: pertanyaan,
+        qiraahTeks,
         urutan: isNaN(urutanVal) ? r : urutanVal,
         jawabanList: jawabanArr
       });
@@ -183,9 +198,12 @@ export async function POST(request: Request) {
     }
 
     await prisma.$transaction(async (tx) => {
-      // Jika mode timpaSoal true, hapus semua soal di program & sesi tsb
+      // Jika mode timpaSoal true, hapus semua soal & qiraah di program & sesi tsb
       if (timpaSoal) {
         await tx.soalTauzi.deleteMany({
+          where: { sesiTauziId, programId }
+        });
+        await tx.qiraahTauzi.deleteMany({
           where: { sesiTauziId, programId }
         });
       }
@@ -202,14 +220,46 @@ export async function POST(request: Request) {
         }
       }
 
+      // Kelompokkan Teks Qiraah yang sama agar saling terhubung ke 1 QiraahTauzi
+      const qiraahByText = new Map<string, string>();
+      if (!timpaSoal) {
+        const existingQiraahs = await tx.qiraahTauzi.findMany({
+          where: { sesiTauziId, programId },
+        });
+        for (const eq of existingQiraahs) {
+          qiraahByText.set(eq.teks.trim(), eq.id);
+        }
+      }
+      let qiraahCount = qiraahByText.size;
+
       // Insert soal & jawaban
       for (const [index, soalItem] of soalListToCreate.entries()) {
         const urutanFix = timpaSoal ? soalItem.urutan : (urutanOffset + index + 1);
+        let qiraahId: string | null = null;
+        if (soalItem.qiraahTeks) {
+          const normKey = soalItem.qiraahTeks.trim();
+          qiraahId = qiraahByText.get(normKey) ?? null;
+          if (!qiraahId) {
+            qiraahCount += 1;
+            const createdQ = await tx.qiraahTauzi.create({
+              data: {
+                sesiTauziId,
+                programId,
+                judul: `Qiraah ${qiraahCount}`,
+                teks: normKey,
+                urutan: qiraahCount,
+              },
+            });
+            qiraahId = createdQ.id;
+            qiraahByText.set(normKey, qiraahId);
+          }
+        }
         
         await tx.soalTauzi.create({
           data: {
             sesiTauziId: soalItem.sesiTauziId,
             programId: soalItem.programId,
+            qiraahId,
             pertanyaan: soalItem.pertanyaan,
             urutan: urutanFix,
             jawabanList: {

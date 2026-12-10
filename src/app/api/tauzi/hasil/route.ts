@@ -30,6 +30,14 @@ export async function GET() {
         id: true,
         pertanyaan: true,
         urutan: true,
+        qiraahId: true,
+        qiraah: {
+          select: {
+            id: true,
+            judul: true,
+            teks: true
+          }
+        },
         jawabanList: {
           select: {
             id: true,
@@ -56,6 +64,8 @@ export async function GET() {
         id: soal.id,
         urutan: soal.urutan,
         pertanyaan: soal.pertanyaan,
+        qiraahId: soal.qiraahId,
+        qiraah: soal.qiraah,
         jawabanList: soal.jawabanList,
         userAnswerId: userAnswerId || null,
         correctAnswerId: correctJawaban?.id || null,

@@ -13,11 +13,12 @@ export async function GET() {
   // Buat workbook & worksheet baru
   const wb = XLSX.utils.book_new();
   
-  // Header sesuai format import
+  // Header sesuai format import (Teks Qiraah opsional — soal berturut-turut dengan Teks Qiraah sama akan dikelompokkan)
   const wsData = [
-    ["No", "Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Kunci Jawaban"],
-    ["1", "Man roobuka?", "Allah", "Muhammad", "Islam", "Qur'an", "A"],
-    ["2", "Ma dinuka?", "Allah", "Muhammad", "Islam", "Qur'an", "C"],
+    ["No", "Teks Qiraah (Opsional)", "Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Kunci Jawaban"],
+    ["1", "ذَهَبَ أَحْمَدُ إِلَى الْمَدْرَسَةِ صَبَاحًا", "إِلَى أَيْنَ ذَهَبَ أَحْمَدُ؟", "إلى المسجد", "إلى المدرسة", "إلى السوق", "إلى البيت", "B"],
+    ["2", "ذَهَبَ أَحْمَدُ إِلَى الْمَدْرَسَةِ صَبَاحًا", "مَتَى ذَهَبَ أَحْمَدُ؟", "مساءً", "ليلاً", "صباحًا", "ظهرًا", "C"],
+    ["3", "", "Man roobuka?", "Allah", "Muhammad", "Islam", "Qur'an", "A"],
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -25,6 +26,7 @@ export async function GET() {
   // Set lebar kolom supaya rapi (approximate karakter)
   ws['!cols'] = [
     { wch: 5 },  // No
+    { wch: 45 }, // Teks Qiraah (Opsional)
     { wch: 40 }, // Pertanyaan
     { wch: 20 }, // Opsi A
     { wch: 20 }, // Opsi B

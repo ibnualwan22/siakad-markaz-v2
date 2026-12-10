@@ -20,6 +20,7 @@ model Program {
   syahadahLayout              SyahadahLayout?
   sesiTambahanList            SesiTambahanProgram[]
   pengajarSesiProgramList     PengajarSesiProgram[]
+  qiraahTauziList             QiraahTauzi[]
   soalTauziList               SoalTauzi[]
   pesertaTauziList            PesertaTauzi[]
   pesertaTauziRekomendasiList PesertaTauzi[]        @relation("ProgramRekomendasi")
@@ -889,22 +890,42 @@ model SesiTauzi {
 
   dufah       Dufah          @relation(fields: [dufahNama], references: [nama])
   pesertaList PesertaTauzi[]
+  qiraahList  QiraahTauzi[]
   soalList    SoalTauzi[]
 }
 
-model SoalTauzi {
-  id          String @id @default(cuid())
+model QiraahTauzi {
+  id          String   @id @default(cuid())
   sesiTauziId String
   programId   String
+  judul       String?
+  teks        String
+  urutan      Int      @default(1)
+  createdAt   DateTime @default(now())
+
+  sesiTauzi SesiTauzi   @relation(fields: [sesiTauziId], references: [id], onDelete: Cascade)
+  program   Program     @relation(fields: [programId], references: [id], onDelete: Cascade)
+  soalList  SoalTauzi[]
+
+  @@index([sesiTauziId, programId])
+}
+
+model SoalTauzi {
+  id          String  @id @default(cuid())
+  sesiTauziId String
+  programId   String
+  qiraahId    String?
   pertanyaan  String
   urutan      Int
 
   sesiTauzi          SesiTauzi       @relation(fields: [sesiTauziId], references: [id], onDelete: Cascade)
   program            Program         @relation(fields: [programId], references: [id], onDelete: Cascade)
+  qiraah             QiraahTauzi?    @relation(fields: [qiraahId], references: [id], onDelete: SetNull)
   jawabanList        JawabanTauzi[]
   responseSantriList ResponseTauzi[]
 
   @@unique([sesiTauziId, programId, urutan])
+  @@index([qiraahId])
 }
 
 model JawabanTauzi {

@@ -66,9 +66,27 @@ export async function POST(request: Request) {
       },
     });
 
-    // Salin soal (beserta pilihan jawaban) dari sesi sumber, bila diminta
+    // Salin qiraah & soal (beserta pilihan jawaban) dari sesi sumber, bila diminta
     let soalDisalin = 0;
     if (copySoalDariSesiId) {
+      const qiraahSumber = await prisma.qiraahTauzi.findMany({
+        where: { sesiTauziId: copySoalDariSesiId },
+        orderBy: [{ programId: "asc" }, { urutan: "asc" }],
+      });
+      const qiraahIdMap = new Map<string, string>();
+      for (const q of qiraahSumber) {
+        const clonedQ = await prisma.qiraahTauzi.create({
+          data: {
+            sesiTauziId: newSesi.id,
+            programId: q.programId,
+            judul: q.judul,
+            teks: q.teks,
+            urutan: q.urutan,
+          },
+        });
+        qiraahIdMap.set(q.id, clonedQ.id);
+      }
+
       const soalSumber = await prisma.soalTauzi.findMany({
         where: { sesiTauziId: copySoalDariSesiId },
         include: { jawabanList: true },
@@ -79,6 +97,7 @@ export async function POST(request: Request) {
           data: {
             sesiTauziId: newSesi.id,
             programId: s.programId,
+            qiraahId: s.qiraahId ? (qiraahIdMap.get(s.qiraahId) ?? null) : null,
             pertanyaan: s.pertanyaan,
             urutan: s.urutan,
             jawabanList: {

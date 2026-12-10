@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { CheckCircle2, AlertCircle, Save, LayoutGrid, ChevronRight, ChevronLeft, Flag, X } from "lucide-react";
+import { CheckCircle2, AlertCircle, Save, LayoutGrid, ChevronRight, ChevronLeft, Flag, X, BookOpen } from "lucide-react";
 
 export default function UjianTauziCBTPage() {
   const router = useRouter();
@@ -317,6 +317,29 @@ export default function UjianTauziCBTPage() {
             </div>
 
             <div className="p-5 sm:p-8">
+              {/* Shared Teks Qiraah Passage */}
+              {currentSoal.qiraah && (
+                <div className="mb-6 bg-indigo-50/70 border border-indigo-200 rounded-sm p-4 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-sm bg-indigo-100 text-indigo-800">
+                      <BookOpen size={13} />
+                      {currentSoal.qiraah.judul || "Teks Qiraah"}
+                    </span>
+                    {currentSoal.qiraahGroupTotal && currentSoal.qiraahGroupTotal > 1 && (
+                      <span className="text-[11px] font-semibold text-indigo-700">
+                        Pertanyaan {currentSoal.qiraahGroupPos} dari {currentSoal.qiraahGroupTotal} pada bacaan ini
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    dir="rtl"
+                    className="max-h-72 overflow-y-auto font-serif text-xl sm:text-2xl leading-[2.2] text-slate-800 selection:bg-transparent whitespace-pre-wrap"
+                    style={{ fontFamily: "'Amiri', 'Traditional Arabic', serif" }}
+                    dangerouslySetInnerHTML={{ __html: currentSoal.qiraah.teks }}
+                  />
+                </div>
+              )}
+
               {/* The Arabic Question */}
               <div
                 dir="rtl"
@@ -466,9 +489,13 @@ export default function UjianTauziCBTPage() {
                       setCurrentIndex(idx);
                       if (window.innerWidth < 1024) setIsNavOpen(false);
                     }}
-                    className={`w-full aspect-square flex items-center justify-center ${getNavStyle(idx)}`}
+                    title={s.qiraah ? `${s.qiraah.judul || "Teks Qiraah"} (${s.qiraahGroupPos}/${s.qiraahGroupTotal})` : undefined}
+                    className={`relative w-full aspect-square flex items-center justify-center ${getNavStyle(idx)}`}
                   >
                     {idx + 1}
+                    {s.qiraahId && (
+                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                    )}
                   </button>
                 ))}
               </div>
@@ -480,6 +507,12 @@ export default function UjianTauziCBTPage() {
                 <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-sm bg-emerald-50 border border-emerald-600" /> Terjawab</div>
                 <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-sm bg-amber-50 border border-amber-500" /> Ragu-ragu</div>
                 <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-sm bg-white border border-slate-300" /> Belum Dijawab</div>
+                {soalList.some((s) => s.qiraahId) && (
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 flex items-center justify-center"><span className="w-1.5 h-1.5 rounded-full bg-indigo-500" /></div>
+                    Soal Teks Qiraah
+                  </div>
+                )}
               </div>
 
               {isReadyToSubmit ? (

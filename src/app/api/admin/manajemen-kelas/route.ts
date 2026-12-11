@@ -17,21 +17,22 @@ export async function POST(request: Request) {
   try {
     const payload = (await request.json()) as {
       santriIds?: string[];
-      kelasId?: string;
+      kelasId?: string | null;
       programId?: string;
+      unassignKelas?: boolean;
     };
 
     if (!payload.santriIds || payload.santriIds.length === 0) {
       return NextResponse.json({ error: "Pilih minimal satu santri." }, { status: 400 });
     }
 
-    if (!payload.kelasId && !payload.programId) {
+    if (!payload.unassignKelas && !payload.kelasId && !payload.programId) {
       return NextResponse.json({ error: "Kamar / Rombel atau Program tujuan wajib dipilih." }, { status: 400 });
     }
 
-    // Verify kelasId exists
+    // Verify kelasId exists (hanya jika bukan unassign)
     let kelas = null;
-    if (payload.kelasId) {
+    if (!payload.unassignKelas && payload.kelasId) {
       kelas = await prisma.kelas.findUnique({
         where: { id: payload.kelasId },
       });
@@ -40,8 +41,8 @@ export async function POST(request: Request) {
       }
     }
 
-    let finalProgramId = payload.programId || null;
-    let finalKelasId = payload.kelasId || null;
+    let finalProgramId = payload.unassignKelas ? null : (payload.programId || null);
+    let finalKelasId = payload.unassignKelas ? null : (payload.kelasId || null);
 
     if (kelas) {
       finalProgramId = kelas.programId;
@@ -125,11 +126,15 @@ export async function POST(request: Request) {
         
         // Upsert RiwayatSantri for the active dufah
         const updateData: any = {};
-        if (finalProgramId) updateData.programId = finalProgramId;
-        if (finalKelasId) updateData.kelasId = finalKelasId;
-        // Jika sedang mengubah program secara manual tapi tidak menset kelas, hapus kelas (reset kelas ke unassigned)
-        if (payload.programId && !payload.kelasId) {
+        if (payload.unassignKelas) {
           updateData.kelasId = null;
+        } else {
+          if (finalProgramId) updateData.programId = finalProgramId;
+          if (finalKelasId) updateData.kelasId = finalKelasId;
+          // Jika sedang mengubah program secara manual tapi tidak menset kelas, hapus kelas (reset kelas ke unassigned)
+          if (payload.programId && !payload.kelasId) {
+            updateData.kelasId = null;
+          }
         }
 
         operations.push(
@@ -151,7 +156,7 @@ export async function POST(request: Request) {
         if (activeSesiId && finalProgramId) {
           operations.push(
             prisma.pesertaTauzi.updateMany({
-              where: { sesiTauziId: activeSesiId, santriId: id },
+              where: { sesiTauziId: activeSesiId, santriId: id, sudahUjian: false },
               data: { programId: finalProgramId },
             })
           );
@@ -165,6 +170,8 @@ export async function POST(request: Request) {
     revalidatePath("/admin/syahadah");
     revalidatePath("/admin/manajemen-kelas");
     revalidatePath("/admin/input-nilai");
+    revalidatePath("/admin/tauzi/pembagian-kelas");
+    revalidatePath("/admin/tauzi/hasil");
 
     return NextResponse.json({ success: true, count: payload.santriIds.length });
   } catch (error) {

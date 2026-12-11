@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
 import { calcAkumulatif } from "@/lib/grade-calculator";
+import { getDurasiAsalRiwayat } from "@/lib/program-change";
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
       where: riwayatWhere,
       include: {
         santri: { select: { nama: true, id: true, gender: true, bulanKe: true, kategori: true } },
-        program: { select: { nama_indo: true, nama_arab: true } },
+        program: { select: { nama_indo: true, nama_arab: true, durasiBulan: true } },
         kelas: { select: { nama: true } }
       }
     });
@@ -141,6 +142,7 @@ export async function GET(request: Request) {
 
     const finalResults = [];
     for (const r of riwayatList) {
+      const durasiAsal = getDurasiAsalRiwayat(r);
       if (pesertaMap.has(r.santriId)) {
         const p = pesertaMap.get(r.santriId);
         p.santri = r.santri; // override in case it was missing
@@ -150,6 +152,7 @@ export async function GET(request: Request) {
         // Tapi kita tempelkan currentProgram (opsional untuk UI)
         p.currentProgram = r.program;
         p.currentKelas = r.kelas;
+        p.durasiAsal = durasiAsal;
         p.riwayatTerakhir = buildRiwayatTerakhir(r.santriId);
         
         finalResults.push(p);
@@ -164,6 +167,7 @@ export async function GET(request: Request) {
           program: r.program,
           currentProgram: r.program,
           currentKelas: r.kelas,
+          durasiAsal,
           sudahUjian: false,
           nilaiTahriri: null,
           nilaiMuqobalah: null,

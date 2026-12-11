@@ -10,6 +10,8 @@ type DashboardSantri = {
   gender: string;
   lokasi: string;
   programNama: string;
+  programAsliNama?: string;
+  programAsliId?: string | null;
   kelasNama: string;
   kelasId: string | null;
   isAktif: boolean;
@@ -72,7 +74,7 @@ export function ManajemenKelasClient({
       if (s.kelasId && groups[s.kelasId]) {
         groups[s.kelasId].santriList.push(s);
       } else {
-        const progRaw = s.programNama || "";
+        const progRaw = s.programAsliNama || s.programNama || "";
         const isBelumDiatur = !progRaw || progRaw === "-" || progRaw.toLowerCase() === "belum diatur";
         const prog = isBelumDiatur ? "Belum Diatur" : progRaw;
         
@@ -110,7 +112,7 @@ export function ManajemenKelasClient({
       .filter((s) => !s.kelasId || s.kelasNama === "-")
       .filter((s) => {
         // Hanya munculkan santri yang programnya SAMA dengan target kelas, atau programnya belum diatur.
-        const progRaw = s.programNama || "";
+        const progRaw = s.programAsliNama || s.programNama || "";
         const isBelumDiatur = !progRaw || progRaw === "-" || progRaw.toLowerCase() === "belum diatur";
         const prog = isBelumDiatur ? "Belum Diatur" : progRaw;
         
@@ -201,6 +203,29 @@ export function ManajemenKelasClient({
     handleAssign([modal.santriId], kelasId);
   };
 
+  const handleUnassignKelas = async () => {
+    if (modal?.type !== "move") return;
+    setIsSaving(true);
+    try {
+      const res = await fetch("/api/admin/manajemen-kelas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ santriIds: [modal.santriId], unassignKelas: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Gagal mengeluarkan santri dari kelas");
+      } else {
+        closeModal();
+        router.refresh();
+      }
+    } catch {
+      alert("Terjadi kesalahan sistem.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSetProgramSubmit = async (programId: string) => {
     if (modal?.type !== "setProgram") return;
     setIsSaving(true);
@@ -210,11 +235,14 @@ export function ManajemenKelasClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ santriIds: [modal.santriId], programId }),
       });
-      if (!res.ok) throw new Error((await res.json()).error);
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error || "Gagal memindahkan program.");
+      }
       closeModal();
       router.refresh();
-    } catch {
-      alert("Gagal memindahkan program.");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal memindahkan program.");
     } finally {
       setIsSaving(false);
     }
@@ -542,7 +570,14 @@ export function ManajemenKelasClient({
             </div>
 
             {/* Modal Footer */}
-            <div className="border-t border-[var(--color-surface-dark)] px-6 py-4 bg-[var(--color-secondary)] flex justify-end shrink-0">
+            <div className="border-t border-[var(--color-surface-dark)] px-6 py-4 bg-[var(--color-secondary)] flex items-center justify-between gap-2 shrink-0">
+              <button
+                onClick={handleUnassignKelas}
+                disabled={isSaving}
+                className="px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-red-600 border border-red-200 bg-white hover:bg-red-50 transition disabled:opacity-50"
+              >
+                Keluarkan dari Kelas
+              </button>
               <button
                 onClick={closeModal}
                 className="px-5 py-2 rounded-full text-sm font-bold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-dark)] transition"

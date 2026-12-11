@@ -2,6 +2,8 @@ import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
+import { getActiveDufahName } from "@/lib/absensi";
+import { cekBatasDurasiGantiProgram, getDurasiAsalRiwayat } from "@/lib/program-change";
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -107,13 +109,94 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Nama kelas sudah digunakan." }, { status: 400 });
     }
 
-    const updated = await prisma.kelas.update({
-      where: { id },
-      data: {
-        nama: trimmedNama,
-        programId,
-        ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
-      },
+    const [currentKelas, targetProgram] = await Promise.all([
+      prisma.kelas.findUnique({
+        where: { id },
+        select: { id: true, programId: true },
+      }),
+      prisma.program.findUnique({
+        where: { id: programId },
+        select: { id: true, nama_indo: true, durasiBulan: true },
+      }),
+    ]);
+
+    if (!currentKelas) {
+      return NextResponse.json({ error: "Kelas tidak ditemukan." }, { status: 404 });
+    }
+    if (!targetProgram) {
+      return NextResponse.json({ error: "Program tujuan tidak ditemukan." }, { status: 404 });
+    }
+
+    const programChanged = currentKelas.programId !== programId;
+    const activeDufahName = programChanged ? await getActiveDufahName() : null;
+    let affectedRiwayats: Array<{
+      id: string;
+      santriId: string;
+      ppdbProgramDurasi: number | null;
+      santri: { nama: string | null } | null;
+      program: { durasiBulan: number } | null;
+    }> = [];
+
+    if (programChanged && activeDufahName) {
+      affectedRiwayats = await prisma.riwayatSantri.findMany({
+        where: { kelasId: id, dufahNama: activeDufahName },
+        select: {
+          id: true,
+          santriId: true,
+          ppdbProgramDurasi: true,
+          santri: { select: { nama: true } },
+          program: { select: { durasiBulan: true } },
+        },
+      });
+
+      for (const rw of affectedRiwayats) {
+        const cek = cekBatasDurasiGantiProgram({
+          durasiAsal: getDurasiAsalRiwayat(rw),
+          durasiTujuan: targetProgram.durasiBulan,
+          namaProgramTujuan: targetProgram.nama_indo,
+        });
+        if (!cek.ok) {
+          return NextResponse.json(
+            { error: `${rw.santri?.nama || rw.santriId}: ${cek.error}` },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedKelas = await tx.kelas.update({
+        where: { id },
+        data: {
+          nama: trimmedNama,
+          programId,
+          ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
+        },
+      });
+
+      if (programChanged && activeDufahName && affectedRiwayats.length > 0) {
+        await tx.riwayatSantri.updateMany({
+          where: { id: { in: affectedRiwayats.map((r) => r.id) } },
+          data: { programId },
+        });
+
+        const activeSesi = await tx.sesiTauzi.findFirst({
+          where: { isActive: true, dufahNama: activeDufahName },
+          select: { id: true },
+        });
+        if (activeSesi) {
+          await tx.pesertaTauzi.updateMany({
+            where: {
+              sesiTauziId: activeSesi.id,
+              santriId: { in: affectedRiwayats.map((r) => r.santriId) },
+              sudahUjian: false,
+            },
+            data: { programId },
+          });
+        }
+      }
+
+      return updatedKelas;
     });
 
     return NextResponse.json({ success: true, data: updated });

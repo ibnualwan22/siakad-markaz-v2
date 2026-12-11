@@ -246,9 +246,9 @@ export async function GET(request: Request) {
       const santri = rw?.santri || p?.santri;
       if (!santri) continue;
 
-      const programAsal = rw?.program || p?.program || null;
+      const programAsal = p?.program || rw?.program || null;
       const programRekomendasi = p?.programRekomendasi || null;
-      const effectiveProgram = programRekomendasi || rw?.program || p?.program || null;
+      const effectiveProgram = rw?.program || programRekomendasi || p?.program || null;
 
       const sudahTauzi = Boolean(
         p &&
@@ -436,15 +436,17 @@ export async function POST(request: Request) {
           });
         }
 
-        // Jika santri sudah memiliki catatan PesertaTauzi di sesi ini, sinkronkan programRekomendasiId
-        if (sesiTauziId) {
+        // Pertahankan programRekomendasiId sebagai histori asli rekomendasi penguji.
+        // Sinkronkan PesertaTauzi.programId hanya jika peserta belum mengikuti ujian Tauzi'.
+        if (sesiTauziId && cleanProgramId) {
           const existingPeserta = await tx.pesertaTauzi.findUnique({
             where: { sesiTauziId_santriId: { sesiTauziId, santriId } },
+            select: { id: true, sudahUjian: true },
           });
-          if (existingPeserta) {
+          if (existingPeserta && !existingPeserta.sudahUjian) {
             await tx.pesertaTauzi.update({
               where: { id: existingPeserta.id },
-              data: { programRekomendasiId: cleanProgramId },
+              data: { programId: cleanProgramId },
             });
           }
         }

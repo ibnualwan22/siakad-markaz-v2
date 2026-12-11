@@ -688,6 +688,8 @@ export const getDashboardSantriRows = cache(async function getDashboardSantriRow
         lokasi: `${masterSantri.sakan} / ${masterSantri.kamar} / ${masterSantri.nomorLemari}`,
         programNama: isUsbuain ? "Usbu'ain (Gabungan)" : (program?.nama_indo ?? "Belum diatur"),
         programId: isUsbuain ? "USBUAIN_GROUP" : (program?.id ?? null),
+        programAsliNama: program?.nama_indo ?? "Belum diatur",
+        programAsliId: program?.id ?? null,
         kelasNama: kelas?.nama ?? "-",
         kelasId: kelas?.id ?? null,
         statusKelulusan: finalStatus,

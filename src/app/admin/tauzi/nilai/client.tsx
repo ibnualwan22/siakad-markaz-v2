@@ -116,8 +116,14 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
         programId: existing.programId || selectedProgram,
         // Jika nilai tidak diubah, ambil dari database, ATAU abaikan.
         nilaiMuqobalah: dataToSave.nilaiMuqobalah !== undefined ? dataToSave.nilaiMuqobalah : existing.nilaiMuqobalah,
-        // Fallback untuk program rekomendasi jika kosong adalah program awal peserta (sesuai req user)
-        programRekomendasiId: dataToSave.programRekomendasiId !== undefined ? dataToSave.programRekomendasiId : (existing.programRekomendasiId || existing.programId || selectedProgram),
+        // Fallback untuk program rekomendasi jika kosong adalah program aktif/awal peserta
+        programRekomendasiId:
+          dataToSave.programRekomendasiId !== undefined
+            ? dataToSave.programRekomendasiId
+            : existing.programRekomendasiId ||
+              existing.currentProgram?.id ||
+              existing.programId ||
+              (selectedProgram && selectedProgram !== "none" ? selectedProgram : ""),
         // Fallback untuk penyimak otomatis menggunakan nama user saat ini
         penyimakNama: dataToSave.penyimakNama !== undefined ? dataToSave.penyimakNama : (existing.penyimakNama || userName),
       };
@@ -144,6 +150,7 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
     if (ids.length === 0) return;
     setLoadingData(true);
     let allOk = true;
+    let firstError = "";
     for (const id of ids) {
       const p = pesertaList.find(x => x.id === id);
       if (!p) continue;
@@ -154,7 +161,10 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
         sesiTauziId: selectedSesi,
         programId: p.programId || p.currentProgram?.id,
         nilaiMuqobalah: dataToSave.nilaiMuqobalah !== undefined ? parseFloat(dataToSave.nilaiMuqobalah) : (p.nilaiMuqobalah || 0),
-        programRekomendasiId: dataToSave.programRekomendasiId !== undefined ? dataToSave.programRekomendasiId : (p.programRekomendasiId || p.programId),
+        programRekomendasiId:
+          dataToSave.programRekomendasiId !== undefined
+            ? dataToSave.programRekomendasiId
+            : p.programRekomendasiId || p.currentProgram?.id || p.programId || "",
         penyimakNama: dataToSave.penyimakNama !== undefined ? dataToSave.penyimakNama : (p.penyimakNama || userName),
       };
       
@@ -164,13 +174,19 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        if (!res.ok) allOk = false;
+        if (!res.ok) {
+          allOk = false;
+          if (!firstError) {
+            const errJson = await res.json().catch(() => null);
+            if (errJson?.error) firstError = `${p.santri?.nama || ""}: ${errJson.error}`;
+          }
+        }
       } catch {
         allOk = false;
       }
     }
     setLoadingData(false);
-    if (!allOk) toast.error("Beberapa baris gagal disimpan");
+    if (!allOk) toast.error(firstError || "Beberapa baris gagal disimpan");
     else {
       toast.success("Semua perubahan berhasil disimpan (Batch)");
       setEditedData({});
@@ -337,7 +353,16 @@ export default function InputNilaiTauziClient({ userName }: { userName: string }
                           onChange={(e) => handleInputChange(p.id, "programRekomendasiId", e.target.value)}
                         >
                           <option value="">-- Pilih Program --</option>
-                          {programList.map(prog => <option key={prog.id} value={prog.id}>{prog.nama_indo}</option>)}
+                          {programList.map(prog => {
+                            const durasiAsal = Number(p.durasiAsal ?? 1);
+                            const durasiProg = Number(prog.durasiBulan ?? 1);
+                            const isBlocked = durasiAsal <= 1 && durasiProg > 1 && prog.id !== currentRek;
+                            return (
+                              <option key={prog.id} value={prog.id} disabled={isBlocked}>
+                                {prog.nama_indo}{isBlocked ? ` (Khusus ${durasiProg} bln)` : ""}
+                              </option>
+                            );
+                          })}
                         </select>
                       </td>
                       <td className="px-4 py-3">

@@ -156,7 +156,7 @@ test("a late vote rejects while committing closure and memberships", async () =>
   assert.equal(state.sesi.status, "TUTUP");
   assert.equal(state.sesi.ditutupAt?.getTime(), deadline.getTime());
   assert.equal(state.votes.length, 1);
-  assert.deepEqual(state.members.map((member) => member.santriId), ["rois2", "wakil2"]);
+  assert.deepEqual(state.members.map((member) => member.santriId), ["rois1", "wakil1", "rois2", "wakil2"]);
 });
 
 test("concurrent automatic/manual/repeated closure is idempotent", async () => {

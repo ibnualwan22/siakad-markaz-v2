@@ -22,7 +22,7 @@ function deferred() {
 // No PrismaClient is instantiated. This harness models the transaction boundary
 // and exclusive row lock, so tests exercise the real service orchestration without
 // touching a database. PostgreSQL's actual lock behavior needs an integration DB.
-function database(options: { status?: string; deadline?: Date | null; votes?: Vote[] } = {}) {
+function database(options: { status?: string; deadline?: Date | null; votes?: Vote[]; single?: boolean } = {}) {
   const state = {
     sesi: {
       id: "sesi", dufahNama: "Dufah", status: options.status ?? "BUKA",
@@ -41,9 +41,10 @@ function database(options: { status?: string; deadline?: Date | null; votes?: Vo
     voteError: undefined as object | undefined,
   };
   const candidates = [1, 2].map((no) => ({
-    id: `p${no}`, nomorUrut: no, sesiId: "sesi", santri1Id: `ketua${no}`, santri2Id: `wakil${no}`,
+    id: `p${no}`, nomorUrut: no, sesiId: "sesi", santri1Id: `ketua${no}`,
+    santri2Id: options.single ? null : `wakil${no}`,
     santri1: { id: `ketua${no}`, nama: `Ketua ${no}` },
-    santri2: { id: `wakil${no}`, nama: `Wakil ${no}` },
+    santri2: options.single ? null : { id: `wakil${no}`, nama: `Wakil ${no}` },
   }));
   let tail = Promise.resolve();
   const client = {
@@ -156,7 +157,15 @@ test("a late vote rejects while committing closure and memberships", async () =>
   assert.equal(state.sesi.status, "TUTUP");
   assert.equal(state.sesi.ditutupAt?.getTime(), deadline.getTime());
   assert.equal(state.votes.length, 1);
-  assert.deepEqual(state.members.map((member) => member.santriId), ["ketua2", "wakil2"]);
+  assert.deepEqual(state.members.map((member) => member.santriId), ["ketua1", "wakil1", "ketua2", "wakil2"]);
+});
+
+test("OSIM supports single-person paslons and adds all paslons to AnggotaOsim on close", async () => {
+  const { db, state } = database({ single: true, votes: [vote("p2", "earlier")] });
+  const result = await tutupPemilihanOsim(db, "sesi");
+  assert.equal(result.pemenang?.id, "p2");
+  assert.equal(result.pemenang?.santri2, null);
+  assert.deepEqual(state.members.map((m) => m.santriId), ["ketua1", "ketua2"]);
 });
 
 test("concurrent automatic/manual/repeated closure is idempotent", async () => {

@@ -67,12 +67,16 @@ async function tutupSesiTerkunci(tx: Prisma.TransactionClient, sesi: Election, n
   const pemenang = hasil[0] ?? null;
 
   if (sesi.status === "BUKA") {
-    if (pemenang) {
+    const memberIds = Array.from(
+      new Set(
+        paslon.flatMap((p) =>
+          p.santri2Id ? [p.santri1Id, p.santri2Id] : [p.santri1Id]
+        )
+      )
+    );
+    if (memberIds.length > 0) {
       await tx.anggotaOsim.createMany({
-        data: [
-          { santriId: pemenang.santri1Id, dufahNama: sesi.dufahNama },
-          { santriId: pemenang.santri2Id, dufahNama: sesi.dufahNama },
-        ],
+        data: memberIds.map((santriId) => ({ santriId, dufahNama: sesi.dufahNama })),
         skipDuplicates: true,
       });
     }

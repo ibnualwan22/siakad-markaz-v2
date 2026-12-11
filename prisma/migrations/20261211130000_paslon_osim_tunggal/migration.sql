@@ -1,0 +1,1 @@
+ALTER TABLE "PaslonOsim" ALTER COLUMN "santri2Id" DROP NOT NULL;

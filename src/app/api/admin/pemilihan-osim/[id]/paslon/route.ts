@@ -13,7 +13,7 @@ async function authorize() {
   return null;
 }
 
-// POST /api/admin/pemilihan-osim/[id]/paslon — daftarkan paslon (2 santri)
+// POST /api/admin/pemilihan-osim/[id]/paslon — daftarkan paslon (1 santri atau 2 santri)
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = await authorize();
   if (denied) return denied;
@@ -28,22 +28,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: "Paslon hanya bisa ditambah saat sesi masih DRAFT" }, { status: 400 });
     }
     const { santri1Id, santri2Id, nomorUrut, fotoUrl, visiMisi } = await req.json();
-    if (!santri1Id || !santri2Id) {
-      return NextResponse.json({ error: "Dua santri (ketua & wakil) wajib dipilih" }, { status: 400 });
+    const cleanSantri1Id = typeof santri1Id === "string" ? santri1Id.trim() : "";
+    const cleanSantri2Id = typeof santri2Id === "string" && santri2Id.trim() ? santri2Id.trim() : null;
+
+    if (!cleanSantri1Id) {
+      return NextResponse.json({ error: "Calon ketua (Santri 1) wajib dipilih" }, { status: 400 });
     }
-    if (santri1Id === santri2Id) {
-      return NextResponse.json({ error: "Ketuas dan wakil harus santri yang berbeda" }, { status: 400 });
+    if (cleanSantri2Id && cleanSantri1Id === cleanSantri2Id) {
+      return NextResponse.json({ error: "Ketua dan wakil harus santri yang berbeda" }, { status: 400 });
     }
+
+    const targetIds = cleanSantri2Id ? [cleanSantri1Id, cleanSantri2Id] : [cleanSantri1Id];
+
     // Validasi: santri aktif Markaz Turats atau Markaz Hufadz pada periode sesi ini
     const calons = await prisma.santriInternal.findMany({
-      where: { id: { in: [santri1Id, santri2Id] } },
+      where: { id: { in: targetIds } },
       select: { id: true, nama: true, isAktif: true, dufahNama: true },
     });
-    if (calons.length !== 2) {
+    if (calons.length !== targetIds.length) {
       return NextResponse.json({ error: "Salah satu santri tidak ditemukan" }, { status: 400 });
     }
     const riwayatCalons = await prisma.riwayatSantri.findMany({
-      where: { santriId: { in: [santri1Id, santri2Id] }, dufahNama: sesi.dufahNama },
+      where: { santriId: { in: targetIds }, dufahNama: sesi.dufahNama },
       include: { program: { select: { kategori: true } } },
     });
     const osimEligibleIds = new Set(
@@ -51,13 +57,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
     for (const c of calons) {
       if (!c.isAktif || c.dufahNama !== sesi.dufahNama || !osimEligibleIds.has(c.id)) {
-        return NextResponse.json({ error: `${c.nama || "Santri"} bukan santri aktif Markaz Turats atau Markaz Hufadz pada periode ini` }, { status: 400 });
+        return NextResponse.json(
+          { error: `${c.nama || "Santri"} bukan santri aktif Markaz Turats atau Markaz Hufadz pada periode ini` },
+          { status: 400 }
+        );
       }
     }
     // Cegah santri dobel di paslon lain pada sesi yang sama
-    const bentrok = sesi.paslonList.find(
-      (p) => [p.santri1Id, p.santri2Id].includes(santri1Id) || [p.santri1Id, p.santri2Id].includes(santri2Id)
-    );
+    const bentrok = sesi.paslonList.find((p) => {
+      const existingIds = [p.santri1Id, p.santri2Id].filter(Boolean) as string[];
+      return targetIds.some((id) => existingIds.includes(id));
+    });
     if (bentrok) {
       return NextResponse.json({ error: "Salah satu santri sudah terdaftar di paslon lain pada sesi ini" }, { status: 400 });
     }
@@ -71,8 +81,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       data: {
         sesiId,
         nomorUrut: Number(no),
-        santri1Id,
-        santri2Id,
+        santri1Id: cleanSantri1Id,
+        santri2Id: cleanSantri2Id,
         fotoUrl: fotoUrl?.trim() || null,
         visiMisi: visiMisi?.trim() || null,
       },

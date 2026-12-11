@@ -22,7 +22,7 @@ type Paslon = {
   fotoUrl: string | null;
   visiMisi: string | null;
   santri1: { id: string; nama: string };
-  santri2: { id: string; nama: string };
+  santri2: { id: string; nama: string } | null;
   _count: { suaraList: number };
 };
 
@@ -159,23 +159,23 @@ export default function PemilihanOsimPage() {
     }
   };
 
-  const tambahPaslon = async () => {
-    if (!sel1 || !sel2) return toast.error("Pilih dua santri (ketua & wakil)");
-    if (sel1.id === sel2.id) return toast.error("Ketua dan wakil harus berbeda");
+  const tambahPaslon = async (keepOpen = false) => {
+    if (!sel1) return toast.error("Pilih calon ketua (Santri 1)");
+    if (sel2 && sel1.id === sel2.id) return toast.error("Ketua dan wakil harus berbeda");
     try {
       const res = await fetch(`/api/admin/pemilihan-osim/${selected.id}/paslon`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          santri1Id: sel1.id, santri2Id: sel2.id,
+          santri1Id: sel1.id, santri2Id: sel2 ? sel2.id : null,
           fotoUrl: fotoUrl.trim() || null, visiMisi: visiMisi.trim() || null,
         }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
       toast.success(`Paslon ${j.nomorUrut} ditambahkan`);
-      setShowPaslonModal(false);
-      setSel1(null); setSel2(null); setQ1(""); setQ2(""); setFotoUrl(""); setVisiMisi(""); setPreview("");
+      if (!keepOpen) setShowPaslonModal(false);
+      setSel1(null); setSel2(null); setQ1(""); setQ2(""); setRes1([]); setRes2([]); setFotoUrl(""); setVisiMisi(""); setPreview("");
       muatDetail(selected.id);
     } catch (e: any) { toast.error(e.message); }
   };
@@ -213,7 +213,7 @@ export default function PemilihanOsimPage() {
   };
 
   const tutupSesi = async () => {
-    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Layar acara menampilkan hitungan 5 detik sebelum mengumumkan pemenang yang otomatis menjadi anggota osim.")) return;
+    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Layar acara menampilkan hitungan 5 detik sebelum mengumumkan pemenang, dan seluruh paslon otomatis menjadi anggota osim.")) return;
     try {
       const res = await fetch(`/api/admin/pemilihan-osim/${selected.id}/tutup`, { method: "POST" });
       const j = await res.json();
@@ -295,9 +295,13 @@ export default function PemilihanOsimPage() {
         {hasilTutup?.pemenang && (
           <div className="mb-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 p-4 text-center">
             <Trophy className="w-10 h-10 mx-auto text-white" />
-            <p className="text-white/90 text-xs font-semibold uppercase tracking-widest">Pemenang — otomatis jadi anggota osim</p>
+            <p className="text-white/90 text-xs font-semibold uppercase tracking-widest">Pemenang — seluruh paslon otomatis jadi anggota osim</p>
             <p className="text-white text-lg font-bold">Paslon {hasilTutup.pemenang.nomorUrut} ({hasilTutup.pemenang.suara} suara)</p>
-            <p className="text-white text-sm">{hasilTutup.pemenang.santri1.nama} & {hasilTutup.pemenang.santri2.nama}</p>
+            <p className="text-white text-sm">
+              {hasilTutup.pemenang.santri2?.nama
+                ? `${hasilTutup.pemenang.santri1.nama} & ${hasilTutup.pemenang.santri2.nama}`
+                : hasilTutup.pemenang.santri1.nama}
+            </p>
           </div>
         )}
 
@@ -320,7 +324,9 @@ export default function PemilihanOsimPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="font-semibold">Paslon {p.nomorUrut}</p>
-                    <p className="text-sm text-gray-600 truncate">{p.santri1.nama} & {p.santri2.nama}</p>
+                    <p className="text-sm text-gray-600 truncate">
+                      {p.santri2?.nama ? `${p.santri1.nama} & ${p.santri2.nama}` : p.santri1.nama}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -349,7 +355,7 @@ export default function PemilihanOsimPage() {
                 <button onClick={() => setShowPaslonModal(false)} className="p-1 hover:bg-gray-100 rounded-lg"><X className="w-5 h-5" /></button>
               </div>
               {[{ q: q1, res: res1, sel: sel1, setSel: setSel1, label: "Calon Ketua (Santri 1)", mana: 1 as const },
-                { q: q2, res: res2, sel: sel2, setSel: setSel2, label: "Calon Wakil (Santri 2)", mana: 2 as const }].map((f) => (
+                { q: q2, res: res2, sel: sel2, setSel: setSel2, label: "Calon Wakil (Opsional — kosongkan jika calon tunggal)", mana: 2 as const }].map((f) => (
                 <div key={f.mana} className="mb-3">
                   <label className="text-sm text-gray-600 block mb-1">{f.label}</label>
                   {f.sel ? (
@@ -401,9 +407,22 @@ export default function PemilihanOsimPage() {
               </div>
               <label className="text-sm text-gray-600 block mb-1">Visi & Misi (opsional)</label>
               <textarea value={visiMisi} onChange={(e) => setVisiMisi(e.target.value)} rows={3} placeholder="Visi misi paslon..." className="border rounded-lg px-3 py-2 text-sm w-full mb-4" />
-              <button onClick={tambahPaslon} disabled={uploading} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-2.5 rounded-lg text-sm font-medium">
-                {uploading ? "Menunggu upload..." : "Tambah Paslon"}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => tambahPaslon(true)}
+                  disabled={uploading}
+                  className="flex-1 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 py-2.5 rounded-lg text-sm font-medium"
+                >
+                  {uploading ? "Menunggu..." : "Simpan & Tambah Lagi"}
+                </button>
+                <button
+                  onClick={() => tambahPaslon(false)}
+                  disabled={uploading}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-2.5 rounded-lg text-sm font-medium"
+                >
+                  {uploading ? "Menunggu upload..." : "Tambah Paslon"}
+                </button>
+              </div>
             </div>
           </div>
         )}

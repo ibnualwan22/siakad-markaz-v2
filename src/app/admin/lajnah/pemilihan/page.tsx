@@ -204,7 +204,7 @@ export default function PemilihanLajnahPage() {
   };
 
   const tutupSesi = async () => {
-    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Layar acara menampilkan hitungan 5 detik sebelum mengumumkan pemenang yang otomatis menjadi anggota lajnah.")) return;
+    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Layar acara menampilkan hitungan 5 detik sebelum mengumumkan pemenang, dan seluruh paslon otomatis menjadi anggota lajnah.")) return;
     try {
       const res = await fetch(`/api/admin/pemilihan-lajnah/${selected.id}/tutup`, { method: "POST" });
       const j = await res.json();
@@ -286,7 +286,7 @@ export default function PemilihanLajnahPage() {
         {hasilTutup?.pemenang && (
           <div className="mb-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 p-4 text-center">
             <Trophy className="w-10 h-10 mx-auto text-white" />
-            <p className="text-white/90 text-xs font-semibold uppercase tracking-widest">Pemenang — otomatis jadi anggota lajnah</p>
+            <p className="text-white/90 text-xs font-semibold uppercase tracking-widest">Pemenang — seluruh paslon otomatis jadi anggota lajnah</p>
             <p className="text-white text-lg font-bold">Paslon {hasilTutup.pemenang.nomorUrut} ({hasilTutup.pemenang.suara} suara)</p>
             <p className="text-white text-sm">{hasilTutup.pemenang.santri1.nama} & {hasilTutup.pemenang.santri2.nama}</p>
           </div>

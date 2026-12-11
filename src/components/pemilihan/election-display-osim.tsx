@@ -16,7 +16,7 @@ type Candidate = {
   nomorUrut: number;
   fotoUrl: string | null;
   santri1: { nama: string | null };
-  santri2: { nama: string | null };
+  santri2: { nama: string | null } | null;
   _count: { suaraList: number };
 };
 
@@ -365,7 +365,7 @@ export default function ElectionDisplay({ sessionId, feed }: { sessionId?: strin
                 <h3>Setiap suara telah berarti.</h3>
                 <p>{stale ? "Menghubungkan kembali untuk memastikan hasil akhir." : "Menyiapkan hasil akhir pemilihan…"}</p>
               </div>}
-              {mode === "result" && <div className={styles.resultCeremony} data-long-names={(winner?.santri1.nama?.length ?? 0) + (winner?.santri2.nama?.length ?? 0) > 70} role="status" aria-label="Pengumuman pasangan terpilih">
+              {mode === "result" && <div className={styles.resultCeremony} data-long-names={(winner?.santri1.nama?.length ?? 0) + (winner?.santri2?.nama?.length ?? 0) > 70} role="status" aria-label="Pengumuman pasangan terpilih">
                 {presentation?.celebrate && !reducedMotion && <div className={styles.confetti} aria-hidden="true">{Array.from({ length: 36 }, (_, i) => <i key={i} style={{ "--x": `${(i * 29 + 7) % 100}%`, "--delay": `${(i % 9) * 0.11}s`, "--drift": `${((i % 5) - 2) * 45}px`, "--turn": `${(i % 2 ? 1 : -1) * (270 + i * 20)}deg` } as CSSProperties} />)}</div>}
                 {winner ? <>
                   <div className={styles.winnerPortrait}>
@@ -374,8 +374,11 @@ export default function ElectionDisplay({ sessionId, feed }: { sessionId?: strin
                     <span className={styles.winnerSeal}><Trophy size={20} /> PASLON {String(winner.nomorUrut).padStart(2, "0")}</span>
                   </div>
                   <div className={styles.winnerAnnouncement}>
-                    <p className={styles.ceremonyEyebrow}>PASANGAN TERPILIH</p>
-                    <h3>{winner.santri1.nama ?? "—"}<span>&</span>{winner.santri2.nama ?? "—"}</h3>
+                    <p className={styles.ceremonyEyebrow}>{winner.santri2?.nama ? "PASANGAN TERPILIH" : "CALON TERPILIH"}</p>
+                    <h3>
+                      {winner.santri1.nama ?? "—"}
+                      {winner.santri2?.nama ? <><span>&</span>{winner.santri2.nama}</> : null}
+                    </h3>
                     <p className={styles.winnerMessage}>Selamat mengemban amanah.<br />Bersama, membawa kebaikan untuk OSIM.</p>
                     <div className={styles.winnerStats}><strong>{formatNumber(winner._count.suaraList)} <span>suara</span></strong><span>{(totalVotes ? winner._count.suaraList / totalVotes * 100 : 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })}% dari {formatNumber(totalVotes)} suara masuk</span></div>
                     <button type="button" onClick={() => setShowRecap(true)} className={styles.recapButton}>Lihat rekap suara <ArrowRight size={16} /></button>
@@ -411,7 +414,13 @@ export default function ElectionDisplay({ sessionId, feed }: { sessionId?: strin
             {winner && (
               <div className={styles.winner} role="status">
                 <div className={styles.winnerIcon}><Trophy size={24} /></div>
-                <div><p>PASANGAN TERPILIH · {String(winner.nomorUrut).padStart(2, "0")}</p><strong>{winner.santri1.nama ?? "—"} <span>&</span> {winner.santri2.nama ?? "—"}</strong></div>
+                <div>
+                  <p>{winner.santri2?.nama ? "PASANGAN TERPILIH" : "CALON TERPILIH"} · {String(winner.nomorUrut).padStart(2, "0")}</p>
+                  <strong>
+                    {winner.santri1.nama ?? "—"}
+                    {winner.santri2?.nama ? <> <span>&</span> {winner.santri2.nama}</> : null}
+                  </strong>
+                </div>
               </div>
             )}
 
@@ -425,7 +434,11 @@ export default function ElectionDisplay({ sessionId, feed }: { sessionId?: strin
                     <div className={styles.candidateTop}>
                       <span className={styles.candidateNumber}>{String(candidate.nomorUrut).padStart(2, "0")}</span>
                       {candidate.fotoUrl && <CandidatePhoto key={candidate.fotoUrl} src={candidate.fotoUrl} number={candidate.nomorUrut} />}
-                      <div className={styles.candidateNames}><p>PASANGAN CALON {candidate.nomorUrut}</p><h3>{candidate.santri1.nama ?? "—"}</h3><span>{candidate.santri2.nama ?? "—"}</span></div>
+                      <div className={styles.candidateNames}>
+                        <p>{candidate.santri2?.nama ? `PASANGAN CALON ${candidate.nomorUrut}` : `CALON ${candidate.nomorUrut}`}</p>
+                        <h3>{candidate.santri1.nama ?? "—"}</h3>
+                        {candidate.santri2?.nama && <span>{candidate.santri2.nama}</span>}
+                      </div>
                       <div className={styles.candidateVotes}><strong>{formatNumber(count)}</strong><span>suara</span></div>
                     </div>
                     <div className={styles.candidateBottom}>

@@ -15,7 +15,7 @@ async function authorize() {
 }
 
 // POST /api/admin/pemilihan-osim/[id]/tutup — tutup sesi & tetapkan pemenang.
-// Paslon suara terbanyak (seri: nomor urut terkecil) otomatis jadi AnggotaOsim.
+// Seluruh paslon pada sesi ini otomatis menjadi AnggotaOsim.
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = await authorize();
   if (denied) return denied;

@@ -10,7 +10,7 @@ type Paslon = {
   fotoUrl: string | null;
   visiMisi: string | null;
   santri1: { id: string; nama: string };
-  santri2: { id: string; nama: string };
+  santri2: { id: string; nama: string } | null;
   suara: number;
 };
 
@@ -367,7 +367,11 @@ export function PemilihanOsimClient() {
             <Trophy className="w-10 h-10 mx-auto text-white drop-shadow" />
             <p className="text-white/90 text-xs font-semibold mt-1 uppercase tracking-widest">Pemenang</p>
             <p className="text-white text-lg font-bold">Paslon {pemenang.nomorUrut}</p>
-            <p className="text-white text-sm">{pemenang.santri1.nama} & {pemenang.santri2.nama}</p>
+            <p className="text-white text-sm">
+              {pemenang.santri2?.nama
+                ? `${pemenang.santri1.nama} & ${pemenang.santri2.nama}`
+                : pemenang.santri1.nama}
+            </p>
           </div>
         )}
 
@@ -402,7 +406,9 @@ export function PemilihanOsimClient() {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-emerald-700">PASLON {p.nomorUrut}</p>
                     <p className="font-semibold text-[15px] leading-tight">{p.santri1.nama}</p>
-                    <p className="text-sm text-gray-600 leading-tight">{p.santri2.nama}</p>
+                    {p.santri2?.nama && (
+                      <p className="text-sm text-gray-600 leading-tight">{p.santri2.nama}</p>
+                    )}
                     {p.visiMisi && (
                       <button
                         onClick={() => setBukaVisi(bukaVisi === p.id ? null : p.id)}
@@ -466,8 +472,10 @@ export function PemilihanOsimClient() {
             <p className="text-sm text-gray-600 mb-1">
               Kamu memilih <b>Paslon {confirm.nomorUrut}</b>:
             </p>
-            <p className="text-sm font-semibold">{confirm.santri1.nama}</p>
-            <p className="text-sm text-gray-600 mb-3">{confirm.santri2.nama}</p>
+            <p className={`text-sm font-semibold ${confirm.santri2?.nama ? "" : "mb-3"}`}>{confirm.santri1.nama}</p>
+            {confirm.santri2?.nama && (
+              <p className="text-sm text-gray-600 mb-3">{confirm.santri2.nama}</p>
+            )}
             <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mb-4">
               Pilihan tidak bisa diubah setelah dikirim.
             </p>

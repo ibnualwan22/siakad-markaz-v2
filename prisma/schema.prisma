@@ -1610,7 +1610,7 @@ model radusergroup {
 }
 
 // Pemilihan Rois Lajnah: e-voting paslon (2 santri: rois + wakil).
-// Pemenang otomatis menjadi AnggotaLajnah.
+// Seluruh paslon otomatis menjadi AnggotaLajnah saat sesi ditutup (lib/pemilihan-lajnah.ts).
 model SesiPemilihanLajnah {
   id             String    @id @default(cuid())
   judul          String
@@ -1669,7 +1669,7 @@ model SuaraLajnah {
 // ke mukholif/jasus. Jangkar data tetap dufahNama (FK ke Dufah) — label
 // "Marhalah" hanya tampil di UI via lib/lembaga.ts, sementara sembari
 // menunggu Bawwabah mengambil alih pergantian periode (Fase 4/7).
-// Pemenang otomatis menjadi AnggotaOsim saat sesi ditutup (lib/pemilihan-osim.ts).
+// Seluruh paslon otomatis menjadi AnggotaOsim saat sesi ditutup (lib/pemilihan-osim.ts).
 model AnggotaOsim {
   id         String         @id @default(cuid())
   santriId   String
@@ -1706,14 +1706,14 @@ model PaslonOsim {
   sesiId    String
   nomorUrut Int
   santri1Id String // calon ketua
-  santri2Id String // calon wakil
+  santri2Id String? // calon wakil (opsional; OSIM dapat calon tunggal)
   fotoUrl   String?
   visiMisi  String?
   createdAt DateTime @default(now())
 
   sesi      SesiPemilihanOsim @relation(fields: [sesiId], references: [id], onDelete: Cascade)
   santri1   SantriInternal    @relation("PaslonOsimSantri1", fields: [santri1Id], references: [id], onDelete: Cascade)
-  santri2   SantriInternal    @relation("PaslonOsimSantri2", fields: [santri2Id], references: [id], onDelete: Cascade)
+  santri2   SantriInternal?   @relation("PaslonOsimSantri2", fields: [santri2Id], references: [id], onDelete: Cascade)
   suaraList SuaraOsim[]
 
   @@unique([sesiId, nomorUrut])

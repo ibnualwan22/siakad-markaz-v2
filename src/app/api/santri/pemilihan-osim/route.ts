@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSantriSession } from "@/lib/santri-auth";
-import { tutupPemilihanKedaluwarsa } from "@/lib/pemilihan-osim";
+import { isKategoriOsim, tutupPemilihanKedaluwarsa } from "@/lib/pemilihan-osim";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     });
     if (!santri) return NextResponse.json({ error: "Santri tidak ditemukan" }, { status: 404 });
 
-    // Pemilihan OSIM hanya untuk santri Markaz Turats. Santri non-Turats
+    // Pemilihan OSIM untuk santri Markaz Turats dan Markaz Hufadz. Santri non-OSIM
     // tidak mendapat sesi apa pun (menu pun disembunyikan di portal).
     const riwayatSantri = santri.dufahNama
       ? await prisma.riwayatSantri.findFirst({
@@ -25,8 +25,8 @@ export async function GET(req: Request) {
           include: { program: { select: { kategori: true } } },
         })
       : null;
-    const isTurats = riwayatSantri?.program?.kategori === "TURATS";
-    if (!isTurats) {
+    const isOsimEligible = isKategoriOsim(riwayatSantri?.program?.kategori);
+    if (!isOsimEligible) {
       return NextResponse.json({ sesi: null, serverNow: new Date().toISOString() });
     }
 
@@ -104,7 +104,7 @@ export async function GET(req: Request) {
       totalSuara,
       sudahMemilih: !!myVote,
       pilihanSaya: myVote?.paslonId || null,
-      bolehMemilih: sesi.status === "BUKA" && santri.isAktif && isTurats,
+      bolehMemilih: sesi.status === "BUKA" && santri.isAktif && isOsimEligible,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Gagal memuat sesi" }, { status: 500 });

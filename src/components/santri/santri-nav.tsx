@@ -82,11 +82,9 @@ export function SantriSidebar({
     ? [...baseNavItems, { href: "/santri/berita-acara", label: "Berita Acara", icon: ClipboardCheck }]
     : [...baseNavItems];
 
-  // Santri Markaz Turats melihat "Pemilihan OSIM" menggantikan "Pemilihan"
-  // (Lajnah). Santri Arabiyah/Hufadz tidak berubah. Ini hanya soal menu:
-  // API vote OSIM tetap memvalidasi Turats, dan API vote Lajnah tidak
-  // menyaring lembaga (keputusan terbuka — lihat walkthrough OSIM).
-  if (isTurats) {
+  // Santri Markaz Turats dan Markaz Hufadz melihat "Pemilihan OSIM" menggantikan
+  // "Pemilihan" (Lajnah). Santri Markaz Arabiyah tetap melihat Lajnah.
+  if (isTurats || isHufadz) {
     navItems = navItems.map((it) =>
       it.href === "/santri/pemilihan-lajnah"
         ? { href: "/santri/pemilihan-osim", label: "Pemilihan OSIM", icon: Vote }

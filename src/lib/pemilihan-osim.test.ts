@@ -239,12 +239,18 @@ test("existing active-santri and same-dufah eligibility is preserved", async () 
   assert.equal(state.votes.length, 0);
 });
 
-test("OSIM votes require a Turats program riwayat for the session period", async () => {
+test("OSIM votes allow Turats and Hufadz program riwayat, reject Reguler", async () => {
   const { db, state } = database();
   state.voterKategori = "REGULER";
-  assert.deepEqual(await catatSuaraPemilihan(db, vote()), { error: "Pemilihan OSIM hanya untuk santri Markaz Turats", status: 403 });
+  assert.deepEqual(await catatSuaraPemilihan(db, vote()), {
+    error: "Pemilihan OSIM hanya untuk santri Markaz Turats dan Markaz Hufadz",
+    status: 403,
+  });
   assert.equal(state.votes.length, 0);
   state.voterKategori = "TURATS";
   assert.deepEqual(await catatSuaraPemilihan(db, vote()), { success: true });
   assert.equal(state.votes.length, 1);
+  state.voterKategori = "HUFADZ";
+  assert.deepEqual(await catatSuaraPemilihan(db, vote("p1", "voter-hufadz")), { success: true });
+  assert.equal(state.votes.length, 2);
 });

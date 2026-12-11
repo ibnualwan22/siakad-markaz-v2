@@ -38,10 +38,11 @@ export default function PemilihanOsimPage() {
   const [activeDufah, setActiveDufah] = useState("");
   // Periode berjalan (dari active-context, tidak berubah saat filter diganti).
   const [periodeAktif, setPeriodeAktif] = useState("");
-  // Label periode: periode berjalan Turats tampil sebagai "Marhalah 5"
-  // (sementara, sembari menunggu Bawwabah — lihat lib/lembaga.ts).
-  const labelPeriode = (nama: string) =>
-    nama === periodeAktif ? lembagaPeriodeLabel("TURATS") : nama;
+  // Label periode otomatis mengikuti nomor Duf'ah (mis. Duf'ah 96 -> Marhalah 7).
+  const labelPeriode = (nama: string) => {
+    const marhalah = lembagaPeriodeLabel("TURATS", nama);
+    return nama === periodeAktif ? `${marhalah} (Aktif)` : `${marhalah} (${nama})`;
+  };
   const [sesiList, setSesiList] = useState<Sesi[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<any>(null);

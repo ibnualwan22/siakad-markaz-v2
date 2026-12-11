@@ -239,10 +239,18 @@ test("existing active-santri and same-dufah eligibility is preserved", async () 
   assert.equal(state.votes.length, 0);
 });
 
-test("Lajnah votes reject Turats program santri", async () => {
+test("Lajnah votes reject Turats and Hufadz program santri", async () => {
   const { db, state } = database();
   state.voterKategori = "TURATS";
-  assert.deepEqual(await catatSuaraPemilihan(db, vote()), { error: "Pemilihan Lajnah hanya untuk santri Markaz Arabiyah dan Markaz Hufadz", status: 403 });
+  assert.deepEqual(await catatSuaraPemilihan(db, vote()), {
+    error: "Pemilihan Lajnah hanya untuk santri Markaz Arabiyah",
+    status: 403,
+  });
+  state.voterKategori = "HUFADZ";
+  assert.deepEqual(await catatSuaraPemilihan(db, vote()), {
+    error: "Pemilihan Lajnah hanya untuk santri Markaz Arabiyah",
+    status: 403,
+  });
   assert.equal(state.votes.length, 0);
   state.voterKategori = "REGULER";
   assert.deepEqual(await catatSuaraPemilihan(db, vote()), { success: true });

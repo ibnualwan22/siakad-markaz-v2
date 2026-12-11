@@ -147,7 +147,10 @@ export default function SantriDashboardPage() {
   const { santri, riwayat } = data;
   const currentRiwayat = riwayat[0];
   const lembagaId = lembagaFromProgramKategori(currentRiwayat?.programKategori);
-  const periodeSekarang = lembagaPeriodeLabel(lembagaId);
+  const periodeSekarang = lembagaPeriodeLabel(
+    lembagaId,
+    statusData?.masaAktif?.dufahSekarangSistem?.nama || currentRiwayat?.dufahNama
+  );
 
   const statusColor =
     currentRiwayat?.statusKelulusan === "LULUS"

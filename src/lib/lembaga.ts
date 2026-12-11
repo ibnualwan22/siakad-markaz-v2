@@ -1,8 +1,7 @@
 // Pemetaan lembaga (Markaz Arabiyah / Turats / Hufadz) untuk filter & label periode.
 // Satu-satunya sumber kebenaran untuk istilah + nomor periode berjalan.
-// SEMENTARA: nomor berjalan diisi manual di sini (Duf'ah 94, Marhalah 5, Nukhbah 1).
-// Saat Bawwabah mengambil alih pergantian periode, ganti sumber data ini saja;
-// semua tampilan (filter, label santri, dashboard) tidak perlu diubah.
+// Nomor periode dihitung otomatis dari nama Duf'ah aktif (mis. Duf'ah 96 -> Marhalah 7, Nukhbah 3),
+// dengan fallback ke nilai `current` pada LEMBAGA_LIST bila nama Duf'ah belum tersedia.
 
 export type LembagaId = "ARABIYAH" | "TURATS" | "HUFADZ";
 
@@ -12,10 +11,34 @@ export const LEMBAGA_LIST: {
   term: string;
   current: number;
 }[] = [
-  { id: "ARABIYAH", label: "Markaz Arabiyah", term: "Duf'ah", current: 94 },
-  { id: "TURATS", label: "Markaz Turats", term: "Marhalah", current: 5 },
-  { id: "HUFADZ", label: "Markaz Hufadz", term: "Nukhbah", current: 1 },
+  { id: "ARABIYAH", label: "Markaz Arabiyah", term: "Duf'ah", current: 96 },
+  { id: "TURATS", label: "Markaz Turats", term: "Marhalah", current: 7 },
+  { id: "HUFADZ", label: "Markaz Hufadz", term: "Nukhbah", current: 3 },
 ];
+
+export function parseDufahNumber(dufahNama?: string | null): number | null {
+  const m = String(dufahNama || "").match(/(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// Konversi nomor Duf'ah ke nomor periode lembaga:
+// - ARABIYAH (Duf'ah): N (mis. 96)
+// - TURATS (Marhalah): N - 89 (mis. 94 -> 5, 95 -> 6, 96 -> 7)
+// - HUFADZ (Nukhbah): N - 93 (mis. 94 -> 1, 95 -> 2, 96 -> 3)
+export function lembagaPeriodeNumber(
+  id: LembagaId,
+  dufahNama?: string | null
+): number {
+  const n = parseDufahNumber(dufahNama);
+  if (n !== null) {
+    if (id === "TURATS") return Math.max(1, n - 89);
+    if (id === "HUFADZ") return Math.max(1, n - 93);
+    return n;
+  }
+  return LEMBAGA_LIST.find((x) => x.id === id)?.current ?? 1;
+}
 
 // Program.kategori -> lembaga. Nilai selain TURATS/HUFADZ (REGULER, USBUAIN,
 // null) mengikuti konvensi lama: default REGULER = Markaz Arabiyah.
@@ -34,11 +57,14 @@ export function lembagaTerm(id: LembagaId): string {
   return LEMBAGA_LIST.find((l) => l.id === id)?.term ?? "Duf'ah";
 }
 
-// Label periode berjalan untuk satu lembaga, mis. "Marhalah 5".
-export function lembagaPeriodeLabel(id: LembagaId): string {
+// Label periode berjalan untuk satu lembaga, mis. "Marhalah 7".
+export function lembagaPeriodeLabel(
+  id: LembagaId,
+  dufahNama?: string | null
+): string {
   const l = LEMBAGA_LIST.find((x) => x.id === id);
   if (!l) return "";
-  return `${l.term} ${l.current}`;
+  return `${l.term} ${lembagaPeriodeNumber(id, dufahNama)}`;
 }
 
 // Label periode untuk satu baris santri: bila riwayatnya adalah dufah aktif,
@@ -50,7 +76,7 @@ export function santriPeriodeLabel(
   activeDufahName: string | null | undefined
 ): string {
   if (dufahNama && activeDufahName && dufahNama === activeDufahName) {
-    return lembagaPeriodeLabel(lembagaId);
+    return lembagaPeriodeLabel(lembagaId, activeDufahName);
   }
   return dufahNama ?? "-";
 }

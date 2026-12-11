@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
 import prisma from "@/lib/prisma";
+import { isKategoriOsim } from "@/lib/pemilihan-osim";
 
 const PERMISSION = "osim_manage";
 
@@ -33,7 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (santri1Id === santri2Id) {
       return NextResponse.json({ error: "Ketuas dan wakil harus santri yang berbeda" }, { status: 400 });
     }
-    // Validasi: santri aktif Markaz Turats pada periode sesi ini
+    // Validasi: santri aktif Markaz Turats atau Markaz Hufadz pada periode sesi ini
     const calons = await prisma.santriInternal.findMany({
       where: { id: { in: [santri1Id, santri2Id] } },
       select: { id: true, nama: true, isAktif: true, dufahNama: true },
@@ -45,12 +46,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       where: { santriId: { in: [santri1Id, santri2Id] }, dufahNama: sesi.dufahNama },
       include: { program: { select: { kategori: true } } },
     });
-    const turatsIds = new Set(
-      riwayatCalons.filter((r) => r.program?.kategori === "TURATS").map((r) => r.santriId)
+    const osimEligibleIds = new Set(
+      riwayatCalons.filter((r) => isKategoriOsim(r.program?.kategori)).map((r) => r.santriId)
     );
     for (const c of calons) {
-      if (!c.isAktif || c.dufahNama !== sesi.dufahNama || !turatsIds.has(c.id)) {
-        return NextResponse.json({ error: `${c.nama || "Santri"} bukan santri aktif Markaz Turats pada periode ini` }, { status: 400 });
+      if (!c.isAktif || c.dufahNama !== sesi.dufahNama || !osimEligibleIds.has(c.id)) {
+        return NextResponse.json({ error: `${c.nama || "Santri"} bukan santri aktif Markaz Turats atau Markaz Hufadz pada periode ini` }, { status: 400 });
       }
     }
     // Cegah santri dobel di paslon lain pada sesi yang sama

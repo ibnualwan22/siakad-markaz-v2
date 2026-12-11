@@ -1,5 +1,9 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+export function isKategoriOsim(kategori?: string | null): boolean {
+  return kategori === "TURATS" || kategori === "HUFADZ";
+}
+
 type Election = {
   id: string;
   dufahNama: string;
@@ -138,15 +142,16 @@ export async function catatSuaraPemilihan(db: PrismaClient, input: VoteInput): P
       if (santri.dufahNama !== sesi.dufahNama) {
         return { error: "Kamu tidak terdaftar sebagai pemilih pada sesi ini", status: 403 };
       }
-      // OSIM hanya untuk santri Markaz Turats: riwayat berjalan pemilih harus
-      // ber-program kategori TURATS. (Jangkar data tetap dufahNama, sama seperti
-      // Lajnah; label "Marhalah" hanya tampil di UI via lib/lembaga.)
+      // OSIM untuk santri Markaz Turats dan Markaz Hufadz: riwayat berjalan
+      // pemilih harus ber-program kategori TURATS atau HUFADZ.
+      // (Jangkar data tetap dufahNama, sama seperti Lajnah; label "Marhalah"
+      // hanya tampil di UI via lib/lembaga.)
       const riwayatPemilih = await tx.riwayatSantri.findFirst({
         where: { santriId: input.santriId, dufahNama: sesi.dufahNama },
         include: { program: { select: { kategori: true } } },
       });
-      if (riwayatPemilih?.program?.kategori !== "TURATS") {
-        return { error: "Pemilihan OSIM hanya untuk santri Markaz Turats", status: 403 };
+      if (!isKategoriOsim(riwayatPemilih?.program?.kategori)) {
+        return { error: "Pemilihan OSIM hanya untuk santri Markaz Turats dan Markaz Hufadz", status: 403 };
       }
       const now = new Date();
       if (waktuPemilihanHabis(sesi, now)) {

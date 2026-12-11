@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { isKategoriOsim } from "@/lib/pemilihan-osim";
 
 // GET /api/admin/osim?dufah=Duf'ah 92
 export async function GET(request: Request) {
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
       where: { santriId, dufahNama },
       include: { program: { select: { kategori: true } } },
     });
-    if (riwayat?.program?.kategori !== "TURATS" && riwayat?.program?.kategori !== "HUFADZ") {
+    if (!isKategoriOsim(riwayat?.program?.kategori)) {
       return NextResponse.json({ error: "Hanya santri Markaz Turats dan Hufadz yang bisa menjadi anggota OSIM" }, { status: 400 });
     }
 

@@ -22,11 +22,12 @@ export default function OSIMPage() {
   const [activeDufah, setActiveDufah] = useState("");
   // Periode berjalan (dari active-context, tidak berubah saat filter diganti).
   const [periodeAktif, setPeriodeAktif] = useState("");
-  // Label periode: periode berjalan Turats tampil sebagai "Marhalah 5"
-  // (sementara, sembari menunggu Bawwabah — lihat lib/lembaga.ts); periode
-  // lain tampil apa adanya. Nilai (dufahNama) tidak berubah, hanya label.
-  const labelPeriode = (nama: string) =>
-    nama === periodeAktif ? lembagaPeriodeLabel("TURATS") : `Angkatan: ${nama}`;
+  // Label periode otomatis mengikuti nomor Duf'ah (mis. Duf'ah 96 -> Marhalah 7),
+  // dengan penanda "(Aktif)" untuk periode berjalan. Nilai dufahNama tetap sama.
+  const labelPeriode = (nama: string) => {
+    const marhalah = lembagaPeriodeLabel("TURATS", nama);
+    return nama === periodeAktif ? `${marhalah} (Aktif)` : `${marhalah} (${nama})`;
+  };
   const [osimList, setOSIMList] = useState<AnggotaOsim[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -177,7 +178,7 @@ export default function OSIMPage() {
               </div>
               Manajemen OSIM
             </h1>
-            <p className="text-[var(--color-text-muted)] text-sm mt-1">Kelola anggota OSIM Markaz Turats per marhalah.</p>
+            <p className="text-[var(--color-text-muted)] text-sm mt-1">Kelola anggota OSIM Markaz Turats &amp; Markaz Hufadz per marhalah.</p>
           </div>
           
           <div className="w-full md:w-auto flex items-center">

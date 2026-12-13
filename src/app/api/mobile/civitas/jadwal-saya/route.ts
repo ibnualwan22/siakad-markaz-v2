@@ -90,15 +90,15 @@ export async function GET(request: Request) {
     pengajarSesiProgram.forEach((p) => programIds.add(p.programId));
     if (waliKelasData?.programId) programIds.add(waliKelasData.programId);
 
-    const sesiTambahan =
-      programIds.size > 0
-        ? await prisma.sesiTambahanProgram.findMany({
-            where: {
-              programId: { in: Array.from(programIds) },
-              isActive: true,
-            },
-          })
-        : [];
+    // Ambil SesiTambahanProgram (baik aktif maupun nonaktif sebagai fallback jam
+    // bagi penugasan Sesi 7-10 yang sudah terplot di PengajarSesi/PengajarSesiProgram)
+    const allSesiTambahan = await prisma.sesiTambahanProgram.findMany({
+      include: { program: { select: { nama_indo: true } } },
+    });
+    const activeSesiTambahanForUser = allSesiTambahan.filter(
+      (s) => s.isActive && programIds.has(s.programId)
+    );
+    const activeSesiTambahanGlobal = allSesiTambahan.filter((s) => s.isActive);
 
     const taqwimDateSet = new Set(
       allTaqwimDates.map((t) => t.tanggal.toISOString().split("T")[0])
@@ -108,7 +108,8 @@ export async function GET(request: Request) {
     );
 
     const allSesiKeys = new Set<string>(globalSesi.map((s) => s.sesi));
-    sesiTambahan.forEach((s) => allSesiKeys.add(s.sesi));
+    activeSesiTambahanForUser.forEach((s) => allSesiKeys.add(s.sesi));
+    activeSesiTambahanGlobal.forEach((s) => allSesiKeys.add(s.sesi));
     pengajarSesi.forEach((p) => allSesiKeys.add(p.sesi));
     pengajarSesiProgram.forEach((p) => allSesiKeys.add(p.sesi));
     const sortedSesiKeys = Array.from(allSesiKeys).sort(
@@ -160,9 +161,13 @@ export async function GET(request: Request) {
           );
 
           for (const hp of hufadzPs) {
-            const st = sesiTambahan.find(
-              (s) => s.sesi === sesi && s.programId === hp.kelas.programId
-            );
+            const st =
+              allSesiTambahan.find(
+                (s) => s.sesi === sesi && s.programId === hp.kelas.programId && s.isActive
+              ) ||
+              allSesiTambahan.find(
+                (s) => s.sesi === sesi && s.programId === hp.kelas.programId
+              );
             slots.push({
               sesi,
               label: defaultLabel,
@@ -182,9 +187,13 @@ export async function GET(request: Request) {
           }
 
           for (const hpp of hufadzPsp) {
-            const st = sesiTambahan.find(
-              (s) => s.sesi === sesi && s.programId === hpp.programId
-            );
+            const st =
+              allSesiTambahan.find(
+                (s) => s.sesi === sesi && s.programId === hpp.programId && s.isActive
+              ) ||
+              allSesiTambahan.find(
+                (s) => s.sesi === sesi && s.programId === hpp.programId
+              );
             slots.push({
               sesi,
               label: defaultLabel,
@@ -247,13 +256,16 @@ export async function GET(request: Request) {
         let addedForSesi = 0;
 
         for (const ps of matchedPs) {
-          const st = sesiTambahan.find(
-            (s) => s.sesi === sesi && s.programId === ps.kelas.programId
-          );
+          const st =
+            allSesiTambahan.find(
+              (s) => s.sesi === sesi && s.programId === ps.kelas.programId && s.isActive
+            ) ||
+            allSesiTambahan.find(
+              (s) => s.sesi === sesi && s.programId === ps.kelas.programId
+            );
           const jamBuka = st?.jamBuka || gs?.jamBuka || "";
           const jamTutup = st?.jamTutup || gs?.jamTutup || "";
           const toleransiMenit = st?.toleransiMenit ?? gs?.toleransiMenit ?? 15;
-          if (!jamBuka || !jamTutup) continue;
 
           slots.push({
             sesi,
@@ -269,19 +281,26 @@ export async function GET(request: Request) {
             isAssigned: true,
             isTaqwim: false,
             isLibur: liburFlag,
-            keterangan: liburFlag ? `Libur: ${liburRecord?.nama}` : null,
+            keterangan: liburFlag
+              ? `Libur: ${liburRecord?.nama}`
+              : !jamBuka || !jamTutup
+              ? "Jam sesi belum diatur"
+              : null,
           });
           addedForSesi++;
         }
 
         for (const psp of matchedPsp) {
-          const st = sesiTambahan.find(
-            (s) => s.sesi === sesi && s.programId === psp.programId
-          );
+          const st =
+            allSesiTambahan.find(
+              (s) => s.sesi === sesi && s.programId === psp.programId && s.isActive
+            ) ||
+            allSesiTambahan.find(
+              (s) => s.sesi === sesi && s.programId === psp.programId
+            );
           const jamBuka = st?.jamBuka || gs?.jamBuka || "";
           const jamTutup = st?.jamTutup || gs?.jamTutup || "";
           const toleransiMenit = st?.toleransiMenit ?? gs?.toleransiMenit ?? 15;
-          if (!jamBuka || !jamTutup) continue;
 
           slots.push({
             sesi,
@@ -297,29 +316,38 @@ export async function GET(request: Request) {
             isAssigned: true,
             isTaqwim: false,
             isLibur: liburFlag,
-            keterangan: liburFlag ? `Libur: ${liburRecord?.nama}` : null,
+            keterangan: liburFlag
+              ? `Libur: ${liburRecord?.nama}`
+              : !jamBuka || !jamTutup
+              ? "Jam sesi belum diatur"
+              : null,
           });
           addedForSesi++;
         }
 
-        // Jika tidak ada kelas di sesi global, tetap tampilkan sebagai slot kosong (untuk tampilan Jadwal Saya)
-        if (addedForSesi === 0 && gs) {
-          slots.push({
-            sesi,
-            label: defaultLabel,
-            jamBuka: gs.jamBuka,
-            jamTutup: gs.jamTutup,
-            toleransiMenit: gs.toleransiMenit,
-            kelasId: null,
-            kelasNama: null,
-            programId: null,
-            programNama: null,
-            isProgramLevel: false,
-            isAssigned: false,
-            isTaqwim: false,
-            isLibur: liburFlag,
-            keterangan: liburFlag ? `Libur: ${liburRecord?.nama}` : null,
-          });
+        // Jika tidak ada kelas di sesi global ATAU sesi tambahan aktif (Sesi 7-10), tetap tampilkan slotnya
+        if (addedForSesi === 0) {
+          const stAny =
+            activeSesiTambahanForUser.find((s) => s.sesi === sesi) ||
+            activeSesiTambahanGlobal.find((s) => s.sesi === sesi);
+          if (gs || stAny) {
+            slots.push({
+              sesi,
+              label: defaultLabel,
+              jamBuka: gs?.jamBuka || stAny?.jamBuka || "",
+              jamTutup: gs?.jamTutup || stAny?.jamTutup || "",
+              toleransiMenit: gs?.toleransiMenit ?? stAny?.toleransiMenit ?? 15,
+              kelasId: null,
+              kelasNama: null,
+              programId: null,
+              programNama: null,
+              isProgramLevel: false,
+              isAssigned: false,
+              isTaqwim: false,
+              isLibur: liburFlag,
+              keterangan: liburFlag ? `Libur: ${liburRecord?.nama}` : null,
+            });
+          }
         }
       }
 

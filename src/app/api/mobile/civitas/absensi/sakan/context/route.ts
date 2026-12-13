@@ -34,7 +34,9 @@ export async function GET() {
 
     return NextResponse.json({
       today: getTodayWibString(),
+      isAdmin: session.role === "ADMIN",
       defaultSakan: session.sakan || null,
+      lockSakan: session.role !== "ADMIN" && Boolean(session.sakan),
       sakanList,
       canEdit: session.role === "ADMIN" || canEditPerm,
     });

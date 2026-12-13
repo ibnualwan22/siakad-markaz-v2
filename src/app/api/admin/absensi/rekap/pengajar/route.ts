@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { checkPermission } from "@/lib/permission";
+import { checkPermission, hasAnyPermission } from "@/lib/permission";
 import { notifyEmaliyahAbsenChanged } from "@/lib/emaliyah-webhook";
 
 export async function GET(request: Request) {
@@ -24,6 +24,16 @@ export async function GET(request: Request) {
 
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!isCronRequest && session.role !== "ADMIN") {
+    const canViewRekap = await hasAnyPermission("rekap_pengajar", "rekap_pengajar_edit");
+    if (!canViewRekap) {
+      return NextResponse.json(
+        { error: "Anda tidak memiliki izin mengakses Rekap Pengajar." },
+        { status: 403 }
+      );
+    }
   }
 
   try {
@@ -121,6 +131,7 @@ export async function GET(request: Request) {
           kopiah: r.atributKopiah,
           bros: r.atributBros,
         },
+        kecerdasan: r.kecerdasan || null,
         terlambatMenit,
         beritaAcara: r.beritaAcara ? {
           id: r.beritaAcara.id,
@@ -227,6 +238,7 @@ export async function GET(request: Request) {
             isAsisten: false,
             pengajarDigantikan: null,
             atribut: { nametag: false, kopiah: false, bros: false },
+            kecerdasan: null,
             terlambatMenit: 0,
             beritaAcara: null,
             beritaAcaraAktif: kelasWithKetuaSet.has(teacher.kelasId),
@@ -258,6 +270,7 @@ export async function GET(request: Request) {
             isAsisten: false,
             pengajarDigantikan: null,
             atribut: { nametag: false, kopiah: false, bros: false },
+            kecerdasan: null,
             terlambatMenit: 0,
             beritaAcara: null,
             beritaAcaraAktif: false,
@@ -266,9 +279,15 @@ export async function GET(request: Request) {
       }
     }
 
+    const sesiRank = (s: string) => {
+      if (s === "SESI_TAQWIM") return 0;
+      const n = parseInt(s.replace("SESI_", ""), 10);
+      return Number.isNaN(n) ? 999 : n;
+    };
+
     formatted.sort((a, b) => {
       if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
-      if (a.sesi !== b.sesi) return a.sesi.localeCompare(b.sesi);
+      if (a.sesi !== b.sesi) return sesiRank(a.sesi) - sesiRank(b.sesi);
       return a.pengajar.localeCompare(b.pengajar);
     });
 

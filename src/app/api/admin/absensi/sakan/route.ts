@@ -9,10 +9,16 @@ import { buildSakanLaporanPush, sendPushToStaff } from "@/lib/push-server";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const tanggal = searchParams.get("tanggal");
-  const sakan = searchParams.get("sakan") || "ALL";
+  let sakan = searchParams.get("sakan") || "ALL";
 
   if (!tanggal) {
     return NextResponse.json({ error: "Tanggal harus diisi" }, { status: 400 });
+  }
+
+  // Kunci filter sakan untuk user non-Admin yang terhubung dengan sakan tertentu
+  const actorSession = await getSession().catch(() => null);
+  if (actorSession && actorSession.role !== "ADMIN" && actorSession.sakan) {
+    sakan = actorSession.sakan;
   }
 
   const parsedDate = parseWibDateString(tanggal);
@@ -121,6 +127,20 @@ export async function POST(request: Request) {
     const sakanByRiwayat = new Map(
       activeForSakan.map((s) => [s.riwayatId, s.sakan])
     );
+
+    // Non-Admin yang terhubung dengan sakan tertentu hanya boleh menyimpan absen sakan miliknya
+    if (actorSession && actorSession.role !== "ADMIN" && actorSession.sakan) {
+      const forbidden = absenList.find((a) => {
+        const sakanSantri = sakanByRiwayat.get(a.riwayatId);
+        return sakanSantri && sakanSantri !== actorSession.sakan;
+      });
+      if (forbidden) {
+        return NextResponse.json(
+          { error: `Anda hanya dapat menyimpan absensi untuk Sakan ${actorSession.sakan}.` },
+          { status: 403 }
+        );
+      }
+    }
 
     // --- AUTO-JIT IZIN LOGIC FOR POST --- //
     const santriIds = absenList.map((a: any) => a.riwayatId);

@@ -12,6 +12,11 @@ function timeToMinutes(t: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
+function sesiSortOrder(sesi: string): number {
+  const n = parseInt(sesi.replace("SESI_", ""), 10);
+  return Number.isNaN(n) ? 999 : n;
+}
+
 function getNowMinutesWib(): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Jakarta",
@@ -48,8 +53,8 @@ export async function GET() {
 
     const [
       programList,
-      globalSesi,
-      sesiTambahan,
+      globalSesiRaw,
+      sesiTambahanRaw,
       taqwimConfig,
       taqwimTanggal,
       hariLibur,
@@ -58,7 +63,7 @@ export async function GET() {
       hasKoreksiPerm,
     ] = await Promise.all([
       getProgramCatalog(),
-      prisma.jadwalSesi.findMany({ where: { isActive: true }, orderBy: { sesi: "asc" } }),
+      prisma.jadwalSesi.findMany({ where: { isActive: true } }),
       prisma.sesiTambahanProgram.findMany({ where: { isActive: true } }),
       prisma.sesiTaqwim.findFirst(),
       prisma.tanggalTaqwim.findMany({ orderBy: { tanggal: "asc" } }),
@@ -72,6 +77,13 @@ export async function GET() {
       checkPermission("absen_kelas_koreksi"),
     ]);
 
+    const globalSesi = [...globalSesiRaw].sort(
+      (a, b) => sesiSortOrder(a.sesi) - sesiSortOrder(b.sesi)
+    );
+    const sesiTambahan = [...sesiTambahanRaw].sort(
+      (a, b) => sesiSortOrder(a.sesi) - sesiSortOrder(b.sesi)
+    );
+
     const isAdmin = session.role === "ADMIN";
     const canEdit = isAdmin || canEditPerm;
     const hasKoreksi = isAdmin || hasKoreksiPerm;
@@ -80,11 +92,14 @@ export async function GET() {
         taqwimTanggal.some((t) => t.tanggal.toISOString().startsWith(todayStr))
     );
 
-    const kelasNameMap = new Map<string, { nama: string; programId: string; programNama: string; kategori?: string }>();
+    const kelasNameMap = new Map<
+      string,
+      { nama: string; programId: string; programNama: string; kategori: string }
+    >();
     const hufadzClassIds = new Set<string>();
     const hufadzProgramIds = new Set<string>();
     for (const prog of programList) {
-      const kat = (prog as any).kategori;
+      const kat = (prog as any).kategori || "REGULER";
       if (kat === "HUFADZ") hufadzProgramIds.add(prog.id);
       for (const k of prog.kelasList) {
         kelasNameMap.set(k.id, {
@@ -97,15 +112,22 @@ export async function GET() {
       }
     }
 
-    let allowedClassIds: string[] | null = null;
-    let teacherSessions: Array<{
+    const isHufadzTs = (ts: { kelasId: string; programId?: string }) =>
+      hufadzClassIds.has(ts.kelasId) ||
+      (ts.programId ? hufadzProgramIds.has(ts.programId) : false);
+
+    type TeacherSessionItem = {
       sesi: string;
       kelasId: string;
       kelasNama: string;
       isProgramLevel: boolean;
+      isHufadz: boolean;
       programId?: string;
       programNama?: string;
-    }> = [];
+    };
+
+    let allowedClassIds: string[] | null = null;
+    let teacherSessions: TeacherSessionItem[] = [];
 
     if (!isAdmin) {
       const [ps, psp] = await Promise.all([
@@ -119,77 +141,130 @@ export async function GET() {
         }),
       ]);
 
-      if (ps.length > 0 || session.kelasId || psp.length > 0) {
-        const allowed = new Set<string>(ps.map((p) => p.kelasId));
-        if (session.kelasId) allowed.add(session.kelasId);
-        for (const p of psp) {
-          for (const k of p.program.kelasList) allowed.add(k.id);
-        }
-        allowedClassIds = Array.from(allowed);
+      const allowed = new Set<string>(ps.map((p) => p.kelasId));
+      if (session.kelasId) allowed.add(session.kelasId);
+      for (const p of psp) {
+        for (const k of p.program.kelasList) allowed.add(k.id);
+      }
+      allowedClassIds = Array.from(allowed);
 
-        teacherSessions = ps.map((p) => {
-          const info = kelasNameMap.get(p.kelasId);
-          return {
-            sesi: p.sesi,
-            kelasId: p.kelasId,
-            kelasNama: info?.nama || p.kelasId,
-            isProgramLevel: false,
-            programId: info?.programId,
-            programNama: info?.programNama,
-          };
+      teacherSessions = ps.map((p) => {
+        const info = kelasNameMap.get(p.kelasId);
+        return {
+          sesi: p.sesi,
+          kelasId: p.kelasId,
+          kelasNama: info?.nama || p.kelasId,
+          isProgramLevel: false,
+          isHufadz: info?.kategori === "HUFADZ",
+          programId: info?.programId,
+          programNama: info?.programNama,
+        };
+      });
+
+      for (const p of psp) {
+        const isHufadz = (p.program as any).kategori === "HUFADZ";
+        teacherSessions.push({
+          sesi: p.sesi,
+          kelasId: `PROGRAM_${p.programId}`,
+          kelasNama: `Seluruh Program ${p.program.nama_indo}`,
+          isProgramLevel: true,
+          isHufadz,
+          programId: p.programId,
+          programNama: p.program.nama_indo,
         });
+      }
 
-        for (const p of psp) {
-          teacherSessions.push({
-            sesi: p.sesi,
-            kelasId: `PROGRAM_${p.programId}`,
-            kelasNama: `Seluruh Program ${p.program.nama_indo}`,
-            isProgramLevel: true,
-            programId: p.programId,
-            programNama: p.program.nama_indo,
-          });
-        }
-
-        if (isTaqwimToday) {
-          const isHufadzTs = (ts: { kelasId: string; programId?: string }) =>
-            hufadzClassIds.has(ts.kelasId) ||
-            (ts.programId ? hufadzProgramIds.has(ts.programId) : false);
-
-          teacherSessions = teacherSessions.filter(
-            (ts) => ts.sesi !== "SESI_1" || isHufadzTs(ts)
-          );
-          if (session.kelasId) {
-            if (
-              !teacherSessions.some(
-                (ts) => ts.sesi === "SESI_1" && ts.kelasId === session.kelasId
-              )
-            ) {
-              const info = kelasNameMap.get(session.kelasId);
-              teacherSessions.push({
-                sesi: "SESI_1",
-                kelasId: session.kelasId,
-                kelasNama: info?.nama || session.kelasId,
-                isProgramLevel: false,
-                programId: info?.programId,
-                programNama: info?.programNama,
-              });
-            }
+      // Override Taqwim (hanya non-Hufadz; sesi Markaz Hufadz dipertahankan)
+      if (isTaqwimToday) {
+        teacherSessions = teacherSessions.filter(
+          (ts) => ts.sesi !== "SESI_1" || isHufadzTs(ts)
+        );
+        if (session.kelasId) {
+          if (
+            !teacherSessions.some(
+              (ts) => ts.sesi === "SESI_1" && ts.kelasId === session.kelasId
+            )
+          ) {
+            const info = kelasNameMap.get(session.kelasId);
+            teacherSessions.push({
+              sesi: "SESI_1",
+              kelasId: session.kelasId,
+              kelasNama: info?.nama || session.kelasId,
+              isProgramLevel: false,
+              isHufadz: info?.kategori === "HUFADZ",
+              programId: info?.programId,
+              programNama: info?.programNama,
+            });
           }
         }
       }
+
+      teacherSessions.sort(
+        (a, b) =>
+          sesiSortOrder(a.sesi) - sesiSortOrder(b.sesi) ||
+          a.kelasId.localeCompare(b.kelasId)
+      );
     }
 
-    // Auto-deteksi sesi & kelas aktif berdasarkan jam WIB sekarang
-    const curVal = getNowMinutesWib();
-    const activeSesisSet = new Set<string>();
-    const activeSessionLabels: Record<string, string> = {};
-    let nextSession: { sesi: string; label: string; jamBuka: string; jamTutup: string } | null = null;
-    let minDiff = Infinity;
+    const hufadzSessions = teacherSessions.filter((ts) => ts.isHufadz);
+    const regularSessions = teacherSessions.filter((ts) => !ts.isHufadz);
+    const hasHufadzSchedule = !isAdmin && hufadzSessions.length > 0;
+    const isPureHufadzTeacher = hasHufadzSchedule && regularSessions.length === 0;
 
-    const relevantProgramIds = new Set<string>();
-    teacherSessions.forEach((ts) => {
-      if (ts.programId) relevantProgramIds.add(ts.programId);
-    });
+    // Evaluasi jendela sesi aktif WIB (mendukung SESI_1..SESI_10+, sesiTambahan, & Taqwim)
+    const curVal = getNowMinutesWib();
+
+    const resolveWindowFor = (sesi: string, programId: string | null) => {
+      const isHufadzProg = programId ? hufadzProgramIds.has(programId) : false;
+      if (isTaqwimToday && taqwimConfig && sesi === "SESI_1" && !isHufadzProg) {
+        return {
+          sesi,
+          label: "Sesi Taqwim",
+          jamBuka: taqwimConfig.jamBuka,
+          jamTutup: taqwimConfig.jamTutup,
+          toleransiMenit: taqwimConfig.toleransiMenit,
+        };
+      }
+      if (programId) {
+        const st = sesiTambahan.find(
+          (s) => s.sesi === sesi && s.programId === programId
+        );
+        if (st) {
+          return {
+            sesi,
+            label: `Sesi ${sesi.replace("SESI_", "")}`,
+            jamBuka: st.jamBuka,
+            jamTutup: st.jamTutup,
+            toleransiMenit: st.toleransiMenit,
+          };
+        }
+      }
+      const gs = globalSesi.find((g) => g.sesi === sesi);
+      if (gs) {
+        return {
+          sesi,
+          label: gs.label || `Sesi ${sesi.replace("SESI_", "")}`,
+          jamBuka: gs.jamBuka,
+          jamTutup: gs.jamTutup,
+          toleransiMenit: gs.toleransiMenit,
+        };
+      }
+      return null;
+    };
+
+    const isWindowActive = (w: {
+      jamBuka: string;
+      jamTutup: string;
+      toleransiMenit: number;
+    }) => {
+      const bukaVal = timeToMinutes(w.jamBuka);
+      const baseTutup = timeToMinutes(w.jamTutup);
+      const tutupVal = baseTutup + (w.toleransiMenit || 0);
+      const crossMidnight = baseTutup < bukaVal || tutupVal >= 1440;
+      return crossMidnight
+        ? curVal >= bukaVal || curVal <= tutupVal % 1440
+        : curVal >= bukaVal && curVal <= tutupVal;
+    };
 
     type EvalJadwal = {
       sesi: string;
@@ -200,21 +275,37 @@ export async function GET() {
       programId: string | null;
     };
 
+    const relevantProgramIds = new Set<string>();
+    regularSessions.forEach((ts) => {
+      if (ts.programId) relevantProgramIds.add(ts.programId);
+    });
+
     let evalList: EvalJadwal[] = [];
     if (relevantProgramIds.size === 0) {
       evalList = globalSesi.map((g) => ({
         sesi: g.sesi,
-        label: g.label,
+        label: g.label || `Sesi ${g.sesi.replace("SESI_", "")}`,
         jamBuka: g.jamBuka,
         jamTutup: g.jamTutup,
         toleransiMenit: g.toleransiMenit,
         programId: null,
       }));
+      // Sertakan semua sesiTambahan aktif (termasuk Sesi 7-10+)
+      sesiTambahan.forEach((t) => {
+        evalList.push({
+          sesi: t.sesi,
+          label: `Sesi ${t.sesi.replace("SESI_", "")}`,
+          jamBuka: t.jamBuka,
+          jamTutup: t.jamTutup,
+          toleransiMenit: t.toleransiMenit,
+          programId: t.programId,
+        });
+      });
     } else {
       relevantProgramIds.forEach((pid) => {
         const progRows: EvalJadwal[] = globalSesi.map((g) => ({
           sesi: g.sesi,
-          label: g.label,
+          label: g.label || `Sesi ${g.sesi.replace("SESI_", "")}`,
           jamBuka: g.jamBuka,
           jamTutup: g.jamTutup,
           toleransiMenit: g.toleransiMenit,
@@ -244,71 +335,91 @@ export async function GET() {
           });
         evalList.push(...progRows);
       });
+      // Tambahkan sesiTambahan program lain (untuk Badal/Asisten pada sesi 7-10+)
+      sesiTambahan
+        .filter((s) => !relevantProgramIds.has(s.programId))
+        .forEach((t) => {
+          evalList.push({
+            sesi: t.sesi,
+            label: `Sesi ${t.sesi.replace("SESI_", "")}`,
+            jamBuka: t.jamBuka,
+            jamTutup: t.jamTutup,
+            toleransiMenit: t.toleransiMenit,
+            programId: t.programId,
+          });
+        });
     }
 
     if (isTaqwimToday && taqwimConfig) {
       evalList = evalList
-        .filter((j) => j.sesi === "SESI_1" || (j.programId && hufadzProgramIds.has(j.programId)))
-        .map((j) =>
-          j.sesi === "SESI_1" && (!j.programId || !hufadzProgramIds.has(j.programId))
-            ? {
-                ...j,
-                jamBuka: taqwimConfig.jamBuka,
-                jamTutup: taqwimConfig.jamTutup,
-                toleransiMenit: taqwimConfig.toleransiMenit,
-                label: "Sesi Taqwim",
-              }
-            : j
-        );
+        .filter((j) => j.sesi === "SESI_1")
+        .map((j) => ({
+          ...j,
+          jamBuka: taqwimConfig.jamBuka,
+          jamTutup: taqwimConfig.jamTutup,
+          toleransiMenit: taqwimConfig.toleransiMenit,
+          label: "Sesi Taqwim",
+        }));
     }
 
-    for (const j of evalList) {
-      const bukaVal = timeToMinutes(j.jamBuka);
-      const baseTutup = timeToMinutes(j.jamTutup);
-      const tutupVal = baseTutup + (j.toleransiMenit || 0);
-      const crossMidnight = baseTutup < bukaVal || tutupVal >= 1440;
-      const isActive = crossMidnight
-        ? curVal >= bukaVal || curVal <= tutupVal % 1440
-        : curVal >= bukaVal && curVal <= tutupVal;
+    const activeSesisSet = new Set<string>();
+    const activeSessionLabels: Record<string, string> = {};
+    let nextSession: {
+      sesi: string;
+      label: string;
+      jamBuka: string;
+      jamTutup: string;
+    } | null = null;
+    let minDiff = Infinity;
 
-      if (isActive) {
+    for (const j of evalList) {
+      if (isWindowActive(j)) {
         activeSesisSet.add(j.sesi);
         activeSessionLabels[j.sesi] = j.label;
-      } else if (bukaVal > curVal && bukaVal - curVal < minDiff) {
-        minDiff = bukaVal - curVal;
-        nextSession = {
-          sesi: j.sesi,
-          label: j.label,
-          jamBuka: j.jamBuka,
-          jamTutup: j.jamTutup,
-        };
+      } else {
+        const bukaVal = timeToMinutes(j.jamBuka);
+        if (bukaVal > curVal && bukaVal - curVal < minDiff) {
+          minDiff = bukaVal - curVal;
+          nextSession = {
+            sesi: j.sesi,
+            label: j.label,
+            jamBuka: j.jamBuka,
+            jamTutup: j.jamTutup,
+          };
+        }
       }
     }
 
     const activeSesis = Array.from(activeSesisSet).sort(
-      (a, b) =>
-        parseInt(a.replace("SESI_", ""), 10) - parseInt(b.replace("SESI_", ""), 10)
+      (a, b) => sesiSortOrder(a) - sesiSortOrder(b)
     );
+    const isResting =
+      (hariLibur?.isSemuaSesi === true) ||
+      (activeSesis.length === 0 && nextSession === null);
 
-    let recommendedSesi: string | null = activeSesis[0] || null;
-    let recommendedKelasId: string | null = null;
-
-    if (!isAdmin && teacherSessions.length > 0) {
-      // Cari sesi aktif yang cocok dengan penugasan pengajar
-      const matched = activeSesis
-        .map((s) => teacherSessions.find((ts) => ts.sesi === s))
-        .find(Boolean);
-      if (matched) {
-        recommendedSesi = matched.sesi;
-        recommendedKelasId = matched.kelasId;
-      } else {
-        recommendedSesi = recommendedSesi || teacherSessions[0].sesi;
-        recommendedKelasId = teacherSessions[0].kelasId;
+    // Cari penugasan reguler yang jendelanya sendiri sedang terbuka
+    let initialRegularAssignment: TeacherSessionItem | null = null;
+    if (!isAdmin && activeSesis.length > 0) {
+      const candidates = regularSessions
+        .filter((ts) => activeSesis.includes(ts.sesi))
+        .filter((ts) => {
+          const w = resolveWindowFor(ts.sesi, ts.programId || null);
+          return w ? isWindowActive(w) : false;
+        })
+        .sort((a, b) => sesiSortOrder(a.sesi) - sesiSortOrder(b.sesi));
+      if (candidates.length > 0) {
+        initialRegularAssignment = candidates[0];
       }
-    } else if (isAdmin) {
-      recommendedSesi = recommendedSesi || globalSesi[0]?.sesi || "SESI_1";
-      recommendedKelasId = programList[0]?.kelasList[0]?.id || null;
     }
+
+    const recommendedSesi = initialRegularAssignment
+      ? initialRegularAssignment.sesi
+      : activeSesis[0] || (isAdmin ? globalSesi[0]?.sesi || "SESI_1" : null);
+    const recommendedKelasId = initialRegularAssignment
+      ? initialRegularAssignment.kelasId
+      : isAdmin
+      ? programList[0]?.kelasList[0]?.id || null
+      : null;
 
     return NextResponse.json({
       today: todayStr,
@@ -317,6 +428,8 @@ export async function GET() {
       canEdit,
       hasKoreksi,
       isTaqwimToday,
+      hasHufadzSchedule,
+      isPureHufadzTeacher,
       hariLibur: hariLibur
         ? {
             nama: hariLibur.nama,
@@ -326,6 +439,8 @@ export async function GET() {
         : null,
       allowedClassIds,
       teacherSessions,
+      hufadzSessions,
+      regularSessions,
       teachers,
       programs: programList.map((p) => ({
         id: p.id,
@@ -338,14 +453,18 @@ export async function GET() {
         sesiTambahan,
         taqwim: {
           config: taqwimConfig,
-          tanggalList: taqwimTanggal.map((t) => t.tanggal.toISOString().split("T")[0]),
+          tanggalList: taqwimTanggal.map((t) =>
+            t.tanggal.toISOString().split("T")[0]
+          ),
         },
       },
       autoDetect: {
         activeSesis,
         activeSessionLabels,
+        isResting,
         recommendedSesi,
         recommendedKelasId,
+        initialRegularAssignment,
         nextSession,
       },
     });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { hasAnyPermission } from "@/lib/permission";
 import { parseWibDateString } from "@/lib/jadwal-sesi";
 import { generateNomorTasrih, processAutoAbsensiIzin } from "@/lib/perizinan-utils";
 import { TipeIzin } from "@prisma/client";
@@ -62,6 +63,26 @@ async function autoExpireIzin() {
 export async function GET(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const canRead =
+    session.role === "ADMIN" ||
+    (await hasAnyPermission(
+      "perizinan_harian",
+      "perizinan_harian_edit",
+      "perizinan_berhari",
+      "perizinan_berhari_edit",
+      "perizinan_keluar_pare",
+      "perizinan_keluar_pare_edit",
+      "perizinan_tabirot",
+      "perizinan_tabirot_edit",
+      "perizinan_data",
+      "perizinan_data_edit",
+      "absen_kelas",
+      "absen_sakan"
+    ));
+  if (!canRead) {
+    return NextResponse.json({ error: "Anda tidak memiliki izin melihat data perizinan." }, { status: 403 });
+  }
 
   // Lazy auto-expire: tandai SELESAI untuk izin yang sudah lewat tanggalnya
   try { await autoExpireIzin(); } catch (e) { console.error("autoExpireIzin:", e); }
@@ -141,6 +162,25 @@ export async function POST(request: Request) {
     let actualTipeIzin = tipeIzin as TipeIzin;
     if (tipeIzin === "HARIAN" && kategoriHarian === "TABIROT") {
       actualTipeIzin = "TABIROT" as any;
+    }
+
+    if (session.role !== "ADMIN") {
+      let allowed = false;
+      if (actualTipeIzin === ("TABIROT" as any)) {
+        allowed = await hasAnyPermission("perizinan_tabirot_edit", "perizinan_tabirot");
+      } else if (actualTipeIzin === ("HARIAN" as any)) {
+        allowed = await hasAnyPermission("perizinan_harian_edit", "perizinan_harian");
+      } else if (actualTipeIzin === ("BERHARI_HARI" as any)) {
+        allowed = await hasAnyPermission("perizinan_berhari_edit", "perizinan_berhari");
+      } else if (actualTipeIzin === ("KELUAR_PARE" as any)) {
+        allowed = await hasAnyPermission("perizinan_keluar_pare_edit", "perizinan_keluar_pare");
+      }
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Anda tidak memiliki izin untuk membuat kategori perizinan ini." },
+          { status: 403 }
+        );
+      }
     }
 
     const tglMulai = parseWibDateString(tanggalMulai);

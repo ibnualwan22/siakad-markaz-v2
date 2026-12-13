@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { checkPermission, hasAnyPermission } from "@/lib/permission";
 import { getActiveRiwayatListForAbsen } from "@/lib/absensi";
 import { getMasterSantriList } from "@/lib/santri-api";
 import { PROGRAM_SEED_DATA } from "@/lib/academic-config";
@@ -13,12 +14,32 @@ export async function GET(request: Request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const canView = await hasAnyPermission("input_nilai", "input_nilai_edit");
+    if (!canView) {
+      return NextResponse.json({ error: "Anda tidak memiliki izin mengakses Input Nilai." }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const kelasId = searchParams.get("kelasId");
     const month = searchParams.get("month");
 
     if (!kelasId) {
       return NextResponse.json({ error: "Missing kelasId" }, { status: 400 });
+    }
+
+    if (session.role !== "ADMIN") {
+      if (!session.kelasId) {
+        return NextResponse.json(
+          { error: "Akun Anda belum dihubungkan dengan kelas manapun." },
+          { status: 403 }
+        );
+      }
+      if (kelasId !== session.kelasId) {
+        return NextResponse.json(
+          { error: "Anda hanya diperbolehkan mengakses nilai kelas yang ditugaskan kepada Anda." },
+          { status: 403 }
+        );
+      }
     }
 
     const kelasInfo = await prisma.kelas.findUnique({
@@ -194,11 +215,48 @@ export async function POST(request: Request) {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const canEdit =
+      session.role === "ADMIN" ||
+      (await hasAnyPermission("input_nilai_edit", "input_nilai"));
+    if (!canEdit) {
+      return NextResponse.json({ error: "Anda tidak memiliki izin menyimpan nilai." }, { status: 403 });
+    }
+
     const body = await request.json();
     const { updates } = body;
 
     if (!Array.isArray(updates)) {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    }
+
+    // Strict class-scope enforcement for non-Admin users
+    if (session.role !== "ADMIN") {
+      if (!session.kelasId) {
+        return NextResponse.json(
+          { error: "Akun Anda belum dihubungkan dengan kelas manapun." },
+          { status: 403 }
+        );
+      }
+      const activeKelasSantri = await getActiveRiwayatListForAbsen(session.kelasId);
+      const allowedSantriIds = new Set(activeKelasSantri.map((s) => s.santriId));
+      const updateIds = updates
+        .map((u: any) => String(u?.riwayatId || ""))
+        .filter(Boolean);
+      if (updateIds.length > 0) {
+        const targetRiwayats = await prisma.riwayatSantri.findMany({
+          where: { id: { in: updateIds } },
+          select: { id: true, kelasId: true, santriId: true },
+        });
+        const unauthorized = targetRiwayats.find(
+          (r) => r.kelasId !== session.kelasId && !allowedSantriIds.has(r.santriId)
+        );
+        if (unauthorized || targetRiwayats.length !== new Set(updateIds).size) {
+          return NextResponse.json(
+            { error: "Anda tidak memiliki akses untuk mengubah nilai santri di luar kelas Anda." },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     await prisma.$transaction(async (tx) => {

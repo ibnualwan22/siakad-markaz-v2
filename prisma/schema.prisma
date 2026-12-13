@@ -475,6 +475,21 @@ model User {
   munaqosahHufadzDiuji     MunaqosahHufadz[]
   pushSubscriptions         PushSubscription[]
   userPermissions           UserPermission[]
+  civitasOtps               CivitasOtp[]
+}
+
+model CivitasOtp {
+  id        String   @id @default(cuid())
+  userId    String
+  noHp      String
+  otpHash   String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // Langganan Web Push per akun staf (santri tidak punya akun User, jadi

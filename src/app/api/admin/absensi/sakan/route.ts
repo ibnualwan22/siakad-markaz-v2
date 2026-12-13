@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getActiveRiwayatListForAbsen, getTodayWibString } from "@/lib/absensi";
 import { parseWibDateString } from "@/lib/jadwal-sesi";
 import { getSession } from "@/lib/auth";
+import { hasAnyPermission } from "@/lib/permission";
 import { buildSakanLaporanPush, sendPushToStaff } from "@/lib/push-server";
 
 export async function GET(request: Request) {
@@ -107,6 +108,15 @@ export async function POST(request: Request) {
     // Sesi dibaca lunak: tanpa sesi pun simpan tetap jalan (push dikirim
     // ke semua staf tanpa pengecualian pelaku).
     const actorSession = await getSession().catch(() => null);
+    if (actorSession && actorSession.role !== "ADMIN") {
+      const canSaveSakan = await hasAnyPermission("absen_sakan_edit", "absen_sakan");
+      if (!canSaveSakan) {
+        return NextResponse.json(
+          { error: "Anda tidak memiliki izin menyimpan Absen Sakan." },
+          { status: 403 }
+        );
+      }
+    }
     const activeForSakan = await getActiveRiwayatListForAbsen();
     const sakanByRiwayat = new Map(
       activeForSakan.map((s) => [s.riwayatId, s.sakan])

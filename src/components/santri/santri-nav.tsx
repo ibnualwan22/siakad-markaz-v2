@@ -26,7 +26,6 @@ import {
   BookOpen,
   Bell,
   Moon,
-  Gamepad2,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -39,7 +38,8 @@ type SantriNavItem = {
 
 const baseNavItems: SantriNavItem[] = [
   { href: "/santri/dashboard", label: "Beranda", icon: LayoutDashboard },
-  { href: "/game", label: "Mufrodatuna", icon: Gamepad2, external: true },
+  // DISEMBUNYIKAN SEMENTARA (perintah user, masih rahasia):
+  // { href: "/game", label: "Mufrodatuna", icon: Gamepad2, external: true },
   { href: "/santri/pengumuman", label: "Pengumuman", icon: Bell },
   { href: "/santri/nilai", label: "Nilai", icon: FileText },
   { href: "/santri/ujian", label: "Ujian", icon: ClipboardCheck },

@@ -153,81 +153,138 @@ export async function PUT(req: Request) {
     const tanggalMulai = body.tanggalMulai ? String(body.tanggalMulai) : "";
     const tanggalSelesai = body.tanggalSelesai ? String(body.tanggalSelesai) : "";
 
-    const config = await prisma.roadshowSyahadahConfig.update({
-      where: { eventId },
-      data: {
-        ...(tanggalCetak
-          ? {
-              tglCetakIndo: formatDateIndo(tanggalCetak),
-              tglCetakArab: translateDateToArabic(tanggalCetak),
-            }
-          : {}),
-        ...(body.tanggalMulai !== undefined
-          ? {
-              tglMulaiIndo: tanggalMulai ? formatDateIndo(tanggalMulai) : null,
-              tglMulaiArab: tanggalMulai ? translateDateToArabic(tanggalMulai) : null,
-            }
-          : {}),
-        ...(body.tanggalSelesai !== undefined
-          ? {
-              tglSelesaiIndo: tanggalSelesai ? formatDateIndo(tanggalSelesai) : null,
-              tglSelesaiArab: tanggalSelesai ? translateDateToArabic(tanggalSelesai) : null,
-            }
-          : {}),
-        ...(body.namaMudirIndo !== undefined
-          ? { namaMudirIndo: String(body.namaMudirIndo).trim() }
-          : {}),
-        ...(body.namaMudirArab !== undefined
-          ? { namaMudirArab: String(body.namaMudirArab).trim() }
-          : {}),
-        ...(body.jabatanMudirIndo !== undefined
-          ? { jabatanMudirIndo: String(body.jabatanMudirIndo).trim() }
-          : {}),
-        ...(body.jabatanMudirArab !== undefined
-          ? { jabatanMudirArab: String(body.jabatanMudirArab).trim() }
-          : {}),
-        ...(body.teksKegiatanArab !== undefined
-          ? {
-              teksKegiatanArab: body.teksKegiatanArab
-                ? String(body.teksKegiatanArab).trim()
-                : null,
-            }
-          : {}),
-        ...(body.paragrafPembukaArab !== undefined
-          ? {
-              paragrafPembukaArab: body.paragrafPembukaArab
-                ? String(body.paragrafPembukaArab).trim()
-                : null,
-            }
-          : {}),
-        ...(body.teksPengantarKegiatanArab !== undefined
-          ? {
-              teksPengantarKegiatanArab: body.teksPengantarKegiatanArab
-                ? String(body.teksPengantarKegiatanArab).trim()
-                : null,
-            }
-          : {}),
-        ...(body.teksPeriodeArab !== undefined
-          ? {
-              teksPeriodeArab: body.teksPeriodeArab
-                ? String(body.teksPeriodeArab).trim()
-                : null,
-            }
-          : {}),
-        ...(body.doaPenutupArab !== undefined
-          ? {
-              doaPenutupArab: body.doaPenutupArab
-                ? String(body.doaPenutupArab).trim()
-                : null,
-            }
-          : {}),
-        ...(body.ttdUrl !== undefined
-          ? { ttdUrl: body.ttdUrl ? String(body.ttdUrl).trim() : null }
-          : {}),
-        ...(body.bgUrl !== undefined
-          ? { bgUrl: body.bgUrl ? String(body.bgUrl).trim() : null }
-          : {}),
-      },
+    const programUpdates = Array.isArray(body.programUpdates)
+      ? (body.programUpdates as Array<{ id?: string; namaIndo?: string; namaArab?: string }>)
+      : [];
+    const mapelUpdates = Array.isArray(body.mapelUpdates)
+      ? (body.mapelUpdates as Array<{ id?: string; namaIndo?: string; namaArab?: string }>)
+      : [];
+
+    const config = await prisma.$transaction(async (tx) => {
+      const updatedCfg = await tx.roadshowSyahadahConfig.update({
+        where: { eventId },
+        data: {
+          ...(tanggalCetak
+            ? {
+                tglCetakIndo: formatDateIndo(tanggalCetak),
+                tglCetakArab: translateDateToArabic(tanggalCetak),
+              }
+            : {}),
+          ...(body.tanggalMulai !== undefined
+            ? {
+                tglMulaiIndo: tanggalMulai ? formatDateIndo(tanggalMulai) : null,
+                tglMulaiArab: tanggalMulai ? translateDateToArabic(tanggalMulai) : null,
+              }
+            : {}),
+          ...(body.tanggalSelesai !== undefined
+            ? {
+                tglSelesaiIndo: tanggalSelesai ? formatDateIndo(tanggalSelesai) : null,
+                tglSelesaiArab: tanggalSelesai ? translateDateToArabic(tanggalSelesai) : null,
+              }
+            : {}),
+          ...(body.namaMudirIndo !== undefined
+            ? { namaMudirIndo: String(body.namaMudirIndo).trim() }
+            : {}),
+          ...(body.namaMudirArab !== undefined
+            ? { namaMudirArab: String(body.namaMudirArab).trim() }
+            : {}),
+          ...(body.jabatanMudirIndo !== undefined
+            ? { jabatanMudirIndo: String(body.jabatanMudirIndo).trim() }
+            : {}),
+          ...(body.jabatanMudirArab !== undefined
+            ? { jabatanMudirArab: String(body.jabatanMudirArab).trim() }
+            : {}),
+          ...(body.teksKegiatanArab !== undefined
+            ? {
+                teksKegiatanArab: body.teksKegiatanArab
+                  ? String(body.teksKegiatanArab).trim()
+                  : null,
+              }
+            : {}),
+          ...(body.paragrafPembukaArab !== undefined
+            ? {
+                paragrafPembukaArab: body.paragrafPembukaArab
+                  ? String(body.paragrafPembukaArab).trim()
+                  : null,
+              }
+            : {}),
+          ...(body.teksPengantarKegiatanArab !== undefined
+            ? {
+                teksPengantarKegiatanArab: body.teksPengantarKegiatanArab
+                  ? String(body.teksPengantarKegiatanArab).trim()
+                  : null,
+              }
+            : {}),
+          ...(body.teksPeriodeArab !== undefined
+            ? {
+                teksPeriodeArab: body.teksPeriodeArab
+                  ? String(body.teksPeriodeArab).trim()
+                  : null,
+              }
+            : {}),
+          ...(body.doaPenutupArab !== undefined
+            ? {
+                doaPenutupArab: body.doaPenutupArab
+                  ? String(body.doaPenutupArab).trim()
+                  : null,
+              }
+            : {}),
+          ...(body.ttdUrl !== undefined
+            ? { ttdUrl: body.ttdUrl ? String(body.ttdUrl).trim() : null }
+            : {}),
+          ...(body.bgUrl !== undefined
+            ? { bgUrl: body.bgUrl ? String(body.bgUrl).trim() : null }
+            : {}),
+        },
+      });
+
+      if (programUpdates.length > 0) {
+        const eventPrograms = await tx.roadshowProgram.findMany({
+          where: { eventId },
+          select: { id: true },
+        });
+        const validProgIds = new Set(eventPrograms.map((p) => p.id));
+        for (const pu of programUpdates) {
+          if (!pu.id || !validProgIds.has(pu.id)) continue;
+          const nextIndo = pu.namaIndo !== undefined ? String(pu.namaIndo).trim() : undefined;
+          const nextArab = pu.namaArab !== undefined ? String(pu.namaArab).trim() : undefined;
+          if ((nextIndo !== undefined && !nextIndo) || (nextArab !== undefined && !nextArab)) {
+            continue;
+          }
+          await tx.roadshowProgram.update({
+            where: { id: pu.id },
+            data: {
+              ...(nextIndo !== undefined ? { namaIndo: nextIndo } : {}),
+              ...(nextArab !== undefined ? { namaArab: nextArab } : {}),
+            },
+          });
+        }
+      }
+
+      if (mapelUpdates.length > 0) {
+        const eventMapels = await tx.roadshowMapel.findMany({
+          where: { program: { eventId } },
+          select: { id: true },
+        });
+        const validMapelIds = new Set(eventMapels.map((m) => m.id));
+        for (const mu of mapelUpdates) {
+          if (!mu.id || !validMapelIds.has(mu.id)) continue;
+          const nextIndo = mu.namaIndo !== undefined ? String(mu.namaIndo).trim() : undefined;
+          const nextArab = mu.namaArab !== undefined ? String(mu.namaArab).trim() : undefined;
+          if ((nextIndo !== undefined && !nextIndo) || (nextArab !== undefined && !nextArab)) {
+            continue;
+          }
+          await tx.roadshowMapel.update({
+            where: { id: mu.id },
+            data: {
+              ...(nextIndo !== undefined ? { namaIndo: nextIndo } : {}),
+              ...(nextArab !== undefined ? { namaArab: nextArab } : {}),
+            },
+          });
+        }
+      }
+
+      return updatedCfg;
     });
 
     return NextResponse.json({ config });

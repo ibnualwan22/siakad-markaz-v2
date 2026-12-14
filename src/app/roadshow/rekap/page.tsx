@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { Download, Users, History, CalendarRange, RotateCcw } from "lucide-react";
+import toast from "react-hot-toast";
+import { Download, Users, History, CalendarRange, RotateCcw, Trash2 } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 type KelasOpt = { id: string; nama: string; program: { namaIndo: string } };
@@ -33,7 +34,8 @@ type RiwayatSesiRow = {
 };
 
 export default function RoadshowRekapPage() {
-  const { activeEventId, activeEvent } = useRoadshow();
+  const { activeEventId, activeEvent, canEdit, canAbsensi } = useRoadshow();
+  const canDeleteRiwayat = canEdit || canAbsensi;
   const [tab, setTab] = useState<"santri" | "riwayat">("santri");
   const [kelasList, setKelasList] = useState<KelasOpt[]>([]);
   const [kelasId, setKelasId] = useState("");
@@ -96,6 +98,25 @@ export default function RoadshowRekapPage() {
   function clearDateFilter() {
     setStartDate("");
     setEndDate("");
+  }
+
+  async function handleDeleteSesiAbsen(row: RiwayatSesiRow) {
+    if (
+      !confirm(
+        `Hapus riwayat absensi ${row.kelasNama} • ${row.sesiLabel} tanggal ${row.tanggal}?`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/roadshow/rekap?absenSesiId=${row.id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      toast.error("Gagal menghapus riwayat absensi");
+      return;
+    }
+    toast.success("Riwayat absensi dihapus");
+    await loadData();
   }
 
   function exportExcel() {
@@ -353,12 +374,15 @@ export default function RoadshowRekapPage() {
                 <th className="px-3 py-3 font-bold text-center text-amber-700">Sakit</th>
                 <th className="px-3 py-3 font-bold text-center text-rose-700">Alpha</th>
                 <th className="px-4 py-3 font-bold">Catatan</th>
+                {canDeleteRiwayat && (
+                  <th className="px-4 py-3 font-bold text-right">Aksi</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {riwayatSesi.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={canDeleteRiwayat ? 9 : 8} className="px-4 py-8 text-center text-slate-400">
                     Belum ada absensi sesi tercatat pada rentang tanggal ini.
                   </td>
                 </tr>
@@ -373,6 +397,18 @@ export default function RoadshowRekapPage() {
                     <td className="px-3 py-2.5 text-center font-bold text-amber-700">{r.sakitSantri}</td>
                     <td className="px-3 py-2.5 text-center font-bold text-rose-700">{r.alphaSantri}</td>
                     <td className="px-4 py-2.5 text-slate-600">{r.catatan || "-"}</td>
+                    {canDeleteRiwayat && (
+                      <td className="px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSesiAbsen(r)}
+                          title="Hapus riwayat absensi sesi"
+                          className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

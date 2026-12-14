@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Trash2, Users, CalendarDays, X, BookOpen } from "lucide-react";
+import { Plus, Trash2, Users, CalendarDays, X, BookOpen, Pencil } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 const HARI_LIST = ["SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU", "AHAD"];
@@ -60,7 +60,8 @@ export default function RoadshowJadwalPage() {
   const [selectedKelasId, setSelectedKelasId] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Add Pengajar form
+  // Add/Edit Pengajar form
+  const [editingPengajarId, setEditingPengajarId] = useState<string | null>(null);
   const [pickUserId, setPickUserId] = useState("");
   const [pengajarNama, setPengajarNama] = useState("");
   const [pengajarHp, setPengajarHp] = useState("");
@@ -122,15 +123,31 @@ export default function RoadshowJadwalPage() {
     return m;
   }, [sesiMapelList, jadwalList]);
 
+  function startEditPengajar(p: PengajarItem) {
+    setEditingPengajarId(p.id);
+    setPickUserId(p.userId ?? "");
+    setPengajarNama(p.nama);
+    setPengajarHp(p.noHp ?? "");
+    setPengajarKet(p.keterangan ?? "");
+  }
+
+  function cancelEditPengajar() {
+    setEditingPengajarId(null);
+    setPickUserId("");
+    setPengajarNama("");
+    setPengajarHp("");
+    setPengajarKet("");
+  }
+
   async function addPengajar(e: React.FormEvent) {
     e.preventDefault();
     if (!activeEventId || !pengajarNama.trim()) return;
     const res = await fetch("/api/roadshow/jadwal", {
-      method: "POST",
+      method: editingPengajarId ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind: "pengajar",
-        eventId: activeEventId,
+        ...(editingPengajarId ? { id: editingPengajarId } : { eventId: activeEventId }),
         userId: pickUserId || null,
         nama: pengajarNama,
         noHp: pengajarHp || null,
@@ -138,14 +155,11 @@ export default function RoadshowJadwalPage() {
       }),
     });
     if (!res.ok) {
-      toast.error("Gagal menambah pengajar");
+      toast.error(editingPengajarId ? "Gagal memperbarui pengajar" : "Gagal menambah pengajar");
       return;
     }
-    toast.success("Pengajar ditambahkan");
-    setPickUserId("");
-    setPengajarNama("");
-    setPengajarHp("");
-    setPengajarKet("");
+    toast.success(editingPengajarId ? "Pengajar diperbarui" : "Pengajar ditambahkan");
+    cancelEditPengajar();
     await Promise.all([loadData(), refreshEvents()]);
   }
 
@@ -260,9 +274,20 @@ export default function RoadshowJadwalPage() {
 
       {/* Section 1: Tim Pengajar */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
-          <Users className="h-4 w-4 text-emerald-600" />
-          Tim Pengajar ({pengajarList.length})
+        <div className="flex items-center justify-between text-sm font-bold text-slate-800">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-emerald-600" />
+            Tim Pengajar ({pengajarList.length})
+          </div>
+          {editingPengajarId && (
+            <button
+              type="button"
+              onClick={cancelEditPengajar}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              Batal Edit
+            </button>
+          )}
         </div>
 
         {canEdit && (
@@ -328,7 +353,7 @@ export default function RoadshowJadwalPage() {
               className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              Tambah
+              {editingPengajarId ? "Update" : "Tambah"}
             </button>
           </form>
         )}
@@ -354,13 +379,24 @@ export default function RoadshowJadwalPage() {
                   <span className="text-[11px] text-slate-500">({p.keterangan})</span>
                 )}
                 {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => void deletePengajar(p)}
-                    className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => startEditPengajar(p)}
+                      title="Edit pengajar"
+                      className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deletePengajar(p)}
+                      title="Hapus pengajar"
+                      className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
             ))

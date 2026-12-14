@@ -91,6 +91,26 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
   const averagePredikat = isMusyarokah ? "" : data.averagePredikat.arab;
 
   const namaFontSize = lo.namaSantri.fontSize ?? 40;
+  const textBoxStyle = (
+    key: LayoutElementKey,
+    defaultFontPt: number,
+    defaultMarginBottomMm = 0,
+    defaultMarginTopMm = 0
+  ): React.CSSProperties => {
+    const cfg = lo[key];
+    return {
+      fontSize: `${cfg?.fontSize ?? defaultFontPt}pt`,
+      lineHeight: cfg?.lineHeight ?? 2,
+      marginTop: `${cfg?.marginTop ?? defaultMarginTopMm}mm`,
+      marginBottom: `${cfg?.marginBottom ?? defaultMarginBottomMm}mm`,
+      ...(cfg?.boxWidth
+        ? {
+            width: `${cfg.boxWidth}mm`,
+            alignSelf: "center",
+          }
+        : {}),
+    };
+  };
 
   return (
     <div className="container-syahadah print:block print:min-h-0 mx-auto mb-12" style={{ pageBreakAfter: "always" }}>
@@ -344,16 +364,21 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
           <div
             {...elProps("paragrafPembuka", editorMode, selectedElement, onSelectElement, "Paragraf Pembuka")}
             style={{
-              fontSize: "18pt",
-              lineHeight: 2,
+              ...textBoxStyle("paragrafPembuka", 18, 4, 0),
               color: "#1a0e00",
               textAlign: "justify",
-              marginBottom: "4mm",
-              marginTop: 0,
               transform: `translate(${lo.paragrafPembuka.offsetX}mm, ${lo.paragrafPembuka.offsetY}mm)`,
             }}
           >
-            <p dir="rtl" style={{ textAlign: "center", marginLeft: "100px", marginTop: "27px" }}>
+            <p
+              dir="rtl"
+              style={{
+                textAlign: "center",
+                marginLeft: lo.paragrafPembuka.boxWidth ? 0 : "100px",
+                marginTop: lo.paragrafPembuka.marginTop !== undefined ? 0 : "27px",
+                marginBottom: 0,
+              }}
+            >
               {data.template.paragraf_pembuka_arab ? (
                 data.template.paragraf_pembuka_arab.split(/\r?\n/).map((line, i, arr) => (
                   <React.Fragment key={i}>
@@ -377,8 +402,12 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             dir="ltr"
             style={{
               textAlign: "center",
-              marginBottom: "2mm",
-              marginLeft: "50px",
+              marginTop: `${lo.namaSantri.marginTop ?? 0}mm`,
+              marginBottom: `${lo.namaSantri.marginBottom ?? 2}mm`,
+              marginLeft: lo.namaSantri.boxWidth ? 0 : "50px",
+              ...(lo.namaSantri.boxWidth
+                ? { width: `${lo.namaSantri.boxWidth}mm`, alignSelf: "center" }
+                : {}),
               transform: `translate(${lo.namaSantri.offsetX}mm, ${lo.namaSantri.offsetY}mm)`,
             }}
           >
@@ -399,11 +428,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
           <p
             {...elProps("teksDufah", editorMode, selectedElement, onSelectElement, "Teks Duf'ah")}
             style={{
-              fontSize: "18pt",
-              lineHeight: 2,
+              ...textBoxStyle("teksDufah", 18, 0, 0),
               color: "#1a0e00",
               textAlign: "center",
-              margin: 0,
               transform: `translate(${lo.teksDufah.offsetX}mm, ${lo.teksDufah.offsetY}mm)`,
               position: "relative",
             }}
@@ -436,11 +463,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
           <p
             {...elProps("teksProgram", editorMode, selectedElement, onSelectElement, "Teks Program")}
             style={{
-              fontSize: "18pt",
-              lineHeight: 2,
+              ...textBoxStyle("teksProgram", 18, 0, 0),
               color: "#1a0e00",
               textAlign: "center",
-              margin: 0,
               transform: `translate(${lo.teksProgram.offsetX}mm, ${lo.teksProgram.offsetY}mm)`,
               position: "relative",
             }}
@@ -452,11 +477,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
           <p
             {...elProps("teksPeriode", editorMode, selectedElement, onSelectElement, "Teks Periode")}
             style={{
-              fontSize: "18pt",
-              lineHeight: 2,
+              ...textBoxStyle("teksPeriode", 18, 0, 0),
               fontWeight: "700",
               textAlign: "center",
-              margin: 0,
               transform: `translate(${lo.teksPeriode.offsetX}mm, ${lo.teksPeriode.offsetY}mm)`,
               position: "relative",
             }}
@@ -474,11 +497,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             <p
               {...elProps("rataRata", editorMode, selectedElement, onSelectElement, "Rata-rata")}
               style={{
-                fontSize: "20pt",
-                lineHeight: 2,
+                ...textBoxStyle("rataRata", 20, 0, 0),
                 color: "#1a0e00",
                 textAlign: "center",
-                margin: 0,
                 transform: `translate(${lo.rataRata.offsetX}mm, ${lo.rataRata.offsetY}mm)`,
                 position: "relative",
               }}
@@ -492,11 +513,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             <p
               {...elProps("predikat", editorMode, selectedElement, onSelectElement, "Predikat")}
               style={{
-                fontSize: "20pt",
-                lineHeight: 2,
+                ...textBoxStyle("predikat", 20, 0, 0),
                 color: "#1a0e00",
                 textAlign: "center",
-                margin: 0,
                 transform: `translate(${lo.predikat?.offsetX ?? 0}mm, ${lo.predikat?.offsetY ?? 0}mm)`,
                 position: "relative",
               }}
@@ -509,11 +528,9 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
           <p
             {...elProps("doaPenutup", editorMode, selectedElement, onSelectElement, "Doa Penutup")}
             style={{
-              fontSize: "20pt",
-              lineHeight: 2,
+              ...textBoxStyle("doaPenutup", 20, 0, 0),
               color: "#1a0e00",
               textAlign: "center",
-              margin: 0,
               transform: `translate(${lo.doaPenutup.offsetX}mm, ${lo.doaPenutup.offsetY}mm)`,
               position: "relative",
             }}
@@ -528,10 +545,10 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
               <p
                 {...elProps("jabatanMudir", editorMode, selectedElement, onSelectElement, "Jabatan Mudir")}
                 style={{
-                  fontSize: "18pt",
+                  fontSize: `${lo.jabatanMudir.fontSize ?? 18}pt`,
                   color: "#1a0e00",
-                  marginBottom: "2mm",
-                  marginTop: -50,
+                  marginBottom: `${lo.jabatanMudir.marginBottom ?? 2}mm`,
+                  marginTop: lo.jabatanMudir.marginTop !== undefined ? `${lo.jabatanMudir.marginTop}mm` : -50,
                   marginLeft: "-39mm",
                   transform: `translate(${lo.jabatanMudir.offsetX}mm, ${lo.jabatanMudir.offsetY}mm)`,
                   position: "relative",
@@ -578,11 +595,13 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
               <p
                 {...elProps("namaMudir", editorMode, selectedElement, onSelectElement, "Nama Mudir")}
                 style={{
-                  fontSize: "18pt",
+                  fontSize: `${lo.namaMudir.fontSize ?? 18}pt`,
                   fontWeight: "400",
                   color: "#1a0e00",
                   paddingTop: "1mm",
                   margin: 0,
+                  marginTop: lo.namaMudir.marginTop !== undefined ? `${lo.namaMudir.marginTop}mm` : 0,
+                  marginBottom: lo.namaMudir.marginBottom !== undefined ? `${lo.namaMudir.marginBottom}mm` : 0,
                   marginLeft: "-50mm",
                   transform: `translate(${lo.namaMudir.offsetX}mm, ${lo.namaMudir.offsetY}mm)`,
                   position: "relative",
@@ -607,7 +626,7 @@ export function SyahadahDocument({ qrUrl, data, layout, editorMode, selectedElem
             ...(editorMode ? { cursor: "pointer" } : {}),
           }}
         >
-          <p style={{ fontSize: "18pt", color: "#1a0e00", margin: 0, whiteSpace: "nowrap" }}>
+          <p style={{ fontSize: `${lo.tanggalCetak.fontSize ?? 18}pt`, color: "#1a0e00", margin: 0, whiteSpace: "nowrap" }}>
             {data.template.tgl_cetak_arab} م
           </p>
         </div>

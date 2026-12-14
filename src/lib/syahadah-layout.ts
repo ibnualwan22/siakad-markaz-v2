@@ -24,10 +24,53 @@ export type LayoutElementKey = (typeof LAYOUT_ELEMENT_KEYS)[number];
 export type ElementOffset = {
   offsetX: number; // mm
   offsetY: number; // mm
-  fontSize?: number; // pt, only for namaSantri
+  fontSize?: number; // pt
+  boxWidth?: number; // mm, lebar kotak teks
+  marginTop?: number; // mm, jarak atas terhadap elemen sebelumnya
+  marginBottom?: number; // mm, jarak bawah terhadap elemen berikutnya
+  lineHeight?: number; // spasi antar baris di dalam kotak teks
   columns?: number; // only for tabelNilai
   colWidthDarajah?: number; // mm, only for tabelNilai
   tableWidth?: number; // %, only for tabelNilai
+};
+
+export const TEXT_LAYOUT_ELEMENT_KEYS: readonly LayoutElementKey[] = [
+  "paragrafPembuka",
+  "namaSantri",
+  "teksDufah",
+  "teksProgram",
+  "teksPeriode",
+  "rataRata",
+  "predikat",
+  "doaPenutup",
+  "jabatanMudir",
+  "namaMudir",
+  "tanggalCetak",
+];
+
+export const RESIZABLE_BOX_ELEMENT_KEYS: readonly LayoutElementKey[] = [
+  "paragrafPembuka",
+  "namaSantri",
+  "teksDufah",
+  "teksProgram",
+  "teksPeriode",
+  "rataRata",
+  "predikat",
+  "doaPenutup",
+];
+
+export const DEFAULT_ELEMENT_FONT_SIZE: Partial<Record<LayoutElementKey, number>> = {
+  paragrafPembuka: 18,
+  namaSantri: 40,
+  teksDufah: 18,
+  teksProgram: 18,
+  teksPeriode: 18,
+  rataRata: 20,
+  predikat: 20,
+  doaPenutup: 20,
+  jabatanMudir: 18,
+  namaMudir: 18,
+  tanggalCetak: 18,
 };
 
 export type LayoutData = Record<LayoutElementKey, ElementOffset>;

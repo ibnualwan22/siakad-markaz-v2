@@ -7,7 +7,16 @@ import { SyahadahTuratsDocument } from "@/components/syahadah-turats-document";
 import { SyahadahMartabahDocument } from "@/components/syahadah-martabah-document";
 import { SyahadahMartabahTuratsDocument } from "@/components/syahadah-martabah-turats-document";
 import { SyahadahCacDocument } from "@/components/syahadah-cac-document";
-import { LayoutData, LayoutElementKey, LAYOUT_ELEMENT_KEYS, ELEMENT_LABELS, getDefaultLayout } from "@/lib/syahadah-layout";
+import {
+  LayoutData,
+  LayoutElementKey,
+  LAYOUT_ELEMENT_KEYS,
+  ELEMENT_LABELS,
+  TEXT_LAYOUT_ELEMENT_KEYS,
+  RESIZABLE_BOX_ELEMENT_KEYS,
+  DEFAULT_ELEMENT_FONT_SIZE,
+  getDefaultLayout,
+} from "@/lib/syahadah-layout";
 
 type SyahadahEditorProps = {
   qrUrl: string;
@@ -183,15 +192,77 @@ export function SyahadahEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [editorActive, selectedElement, stepSize, pushHistory, undo, handleSave]);
 
-  // Font size control for nama santri
+  // Generic property update helper for selected element
+  const updateSelectedProp = useCallback(
+    (updater: (el: LayoutData[LayoutElementKey], key: LayoutElementKey) => LayoutData[LayoutElementKey]) => {
+      if (!selectedElement) return;
+      setLayout(prev => {
+        const nextEl = updater({ ...prev[selectedElement] }, selectedElement);
+        const newLayout = { ...prev, [selectedElement]: nextEl };
+        pushHistory(newLayout);
+        return newLayout;
+      });
+    },
+    [selectedElement, pushHistory]
+  );
+
+  // Font size control for text elements
   const handleFontSizeChange = (delta: number) => {
-    if (selectedElement !== "namaSantri") return;
-    setLayout(prev => {
-      const el = { ...prev.namaSantri };
-      el.fontSize = Math.max(10, Math.min(60, (el.fontSize ?? 32) + delta));
-      const newLayout = { ...prev, namaSantri: el };
-      pushHistory(newLayout);
-      return newLayout;
+    if (!selectedElement || !TEXT_LAYOUT_ELEMENT_KEYS.includes(selectedElement)) return;
+    updateSelectedProp((el, key) => {
+      const base = el.fontSize ?? DEFAULT_ELEMENT_FONT_SIZE[key] ?? 18;
+      return { ...el, fontSize: Math.max(10, Math.min(60, base + delta)) };
+    });
+  };
+
+  // Text box width control (mm)
+  const handleBoxWidthChange = (delta: number | null) => {
+    if (!selectedElement || !RESIZABLE_BOX_ELEMENT_KEYS.includes(selectedElement)) return;
+    updateSelectedProp(el => {
+      if (delta === null) {
+        const copy = { ...el };
+        delete copy.boxWidth;
+        return copy;
+      }
+      const current = el.boxWidth ?? 175;
+      return { ...el, boxWidth: Math.max(50, Math.min(280, current + delta)) };
+    });
+  };
+
+  // Vertical spacing control (marginTop / marginBottom in mm)
+  const handleVerticalMarginChange = (side: "marginTop" | "marginBottom", delta: number | null) => {
+    if (!selectedElement || !TEXT_LAYOUT_ELEMENT_KEYS.includes(selectedElement)) return;
+    updateSelectedProp((el, key) => {
+      if (delta === null) {
+        const copy = { ...el };
+        delete copy[side];
+        return copy;
+      }
+      const fallbackDefault =
+        side === "marginBottom"
+          ? key === "paragrafPembuka"
+            ? 4
+            : key === "namaSantri" || key === "jabatanMudir"
+              ? 2
+              : 0
+          : 0;
+      const current = el[side] ?? fallbackDefault;
+      return { ...el, [side]: Math.max(-20, Math.min(40, current + delta)) };
+    });
+  };
+
+  // Line height control
+  const handleLineHeightChange = (delta: number | null) => {
+    if (!selectedElement || !RESIZABLE_BOX_ELEMENT_KEYS.includes(selectedElement) || selectedElement === "namaSantri") return;
+    updateSelectedProp(el => {
+      if (delta === null) {
+        const copy = { ...el };
+        delete copy.lineHeight;
+        return copy;
+      }
+      const current = el.lineHeight ?? 2;
+      const next = Math.round((current + delta) * 10) / 10;
+      return { ...el, lineHeight: Math.max(1.0, Math.min(3.0, next)) };
     });
   };
 
@@ -369,14 +440,101 @@ export function SyahadahEditor({
                       </span>
                     </div>
 
-                    {selectedElement === "namaSantri" && (
-                      <div className="mt-4 border-t border-neutral-700 pt-4">
-                        <p className="mb-2 text-xs font-semibold text-slate-400">Ukuran Font (pt): {layout.namaSantri.fontSize}</p>
-                        <div className="flex gap-2">
-                          <button onClick={() => handleFontSizeChange(-1)} className="flex-1 rounded-md bg-neutral-700 py-1.5 text-sm text-white hover:bg-neutral-600">-1</button>
-                          <button onClick={() => handleFontSizeChange(1)} className="flex-1 rounded-md bg-neutral-700 py-1.5 text-sm text-white hover:bg-neutral-600">+1</button>
-                          <button onClick={() => handleFontSizeChange(-5)} className="flex-1 rounded-md bg-neutral-700 py-1.5 text-sm text-white hover:bg-neutral-600">-5</button>
-                          <button onClick={() => handleFontSizeChange(5)} className="flex-1 rounded-md bg-neutral-700 py-1.5 text-sm text-white hover:bg-neutral-600">+5</button>
+                    {selectedElement && TEXT_LAYOUT_ELEMENT_KEYS.includes(selectedElement) && (
+                      <div className="mt-2 border-t border-neutral-700 pt-3 flex flex-wrap gap-4">
+                        {RESIZABLE_BOX_ELEMENT_KEYS.includes(selectedElement) && (
+                          <div>
+                            <p className="mb-1.5 text-[11px] font-semibold text-slate-400">
+                              Luas/Lebar Box:{" "}
+                              <strong className="text-white">
+                                {selectedOffset?.boxWidth ? `${selectedOffset.boxWidth}mm` : "Auto (175mm)"}
+                              </strong>
+                            </p>
+                            <div className="flex gap-1">
+                              <button type="button" onClick={() => handleBoxWidthChange(-10)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-10</button>
+                              <button type="button" onClick={() => handleBoxWidthChange(-2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-2</button>
+                              <button type="button" onClick={() => handleBoxWidthChange(2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+2</button>
+                              <button type="button" onClick={() => handleBoxWidthChange(10)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+10</button>
+                              <button type="button" onClick={() => handleBoxWidthChange(null)} className="rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-neutral-700">Auto</button>
+                            </div>
+                          </div>
+                        )}
+
+                        {selectedElement !== "tanggalCetak" && (
+                          <>
+                            <div>
+                              <p className="mb-1.5 text-[11px] font-semibold text-slate-400">
+                                Jarak Atas:{" "}
+                                <strong className="text-white">
+                                  {selectedOffset?.marginTop ?? 0}mm
+                                </strong>
+                              </p>
+                              <div className="flex gap-1">
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginTop", -2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-2</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginTop", -1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-1</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginTop", 1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+1</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginTop", 2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+2</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginTop", null)} className="rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-neutral-700">Reset</button>
+                              </div>
+                            </div>
+
+                            <div>
+                              <p className="mb-1.5 text-[11px] font-semibold text-slate-400">
+                                Jarak Bawah:{" "}
+                                <strong className="text-white">
+                                  {selectedOffset?.marginBottom ??
+                                    (selectedElement === "paragrafPembuka"
+                                      ? 4
+                                      : selectedElement === "namaSantri" || selectedElement === "jabatanMudir"
+                                        ? 2
+                                        : 0)}
+                                  mm
+                                </strong>
+                              </p>
+                              <div className="flex gap-1">
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginBottom", -2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-2</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginBottom", -1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-1</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginBottom", 1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+1</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginBottom", 2)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+2</button>
+                                <button type="button" onClick={() => handleVerticalMarginChange("marginBottom", null)} className="rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-neutral-700">Reset</button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+
+                        {RESIZABLE_BOX_ELEMENT_KEYS.includes(selectedElement) && selectedElement !== "namaSantri" && (
+                          <div>
+                            <p className="mb-1.5 text-[11px] font-semibold text-slate-400">
+                              Spasi Baris:{" "}
+                              <strong className="text-white">
+                                {(selectedOffset?.lineHeight ?? 2).toFixed(1)}
+                              </strong>
+                            </p>
+                            <div className="flex gap-1">
+                              <button type="button" onClick={() => handleLineHeightChange(-0.1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-0.1</button>
+                              <button type="button" onClick={() => handleLineHeightChange(0.1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+0.1</button>
+                              <button type="button" onClick={() => handleLineHeightChange(null)} className="rounded-md bg-neutral-900 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-neutral-700">Reset</button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <p className="mb-1.5 text-[11px] font-semibold text-slate-400">
+                            Font (pt):{" "}
+                            <strong className="text-white">
+                              {selectedOffset?.fontSize ?? DEFAULT_ELEMENT_FONT_SIZE[selectedElement] ?? 18}pt
+                            </strong>
+                          </p>
+                          <div className="flex gap-1">
+                            {selectedElement === "namaSantri" && (
+                              <button type="button" onClick={() => handleFontSizeChange(-5)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-5</button>
+                            )}
+                            <button type="button" onClick={() => handleFontSizeChange(-1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">-1</button>
+                            <button type="button" onClick={() => handleFontSizeChange(1)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+1</button>
+                            {selectedElement === "namaSantri" && (
+                              <button type="button" onClick={() => handleFontSizeChange(5)} className="rounded-md bg-neutral-700 px-2 py-1 text-xs font-semibold text-white hover:bg-neutral-600">+5</button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}

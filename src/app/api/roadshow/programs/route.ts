@@ -121,12 +121,17 @@ export async function PUT(req: Request) {
 
     if (kind === "program") {
       const id = String(body.id ?? "");
+      const namaIndo = body.namaIndo !== undefined ? String(body.namaIndo).trim() : undefined;
+      const namaArab = body.namaArab !== undefined ? String(body.namaArab).trim() : undefined;
+      if (!id || (namaIndo !== undefined && !namaIndo)) {
+        return NextResponse.json({ error: "ID dan nama program wajib diisi." }, { status: 400 });
+      }
       const program = await prisma.roadshowProgram.update({
         where: { id },
         data: {
-          ...(body.namaIndo !== undefined ? { namaIndo: String(body.namaIndo).trim() } : {}),
-          ...(body.namaArab !== undefined ? { namaArab: String(body.namaArab).trim() } : {}),
-          ...(body.kkm !== undefined ? { kkm: Number(body.kkm) } : {}),
+          ...(namaIndo !== undefined ? { namaIndo } : {}),
+          ...(namaArab !== undefined ? { namaArab: namaArab || namaIndo || "" } : {}),
+          ...(body.kkm !== undefined && Number.isFinite(Number(body.kkm)) ? { kkm: Number(body.kkm) } : {}),
         },
       });
       return NextResponse.json({ program });
@@ -134,11 +139,16 @@ export async function PUT(req: Request) {
 
     if (kind === "mapel") {
       const id = String(body.id ?? "");
+      const namaIndo = body.namaIndo !== undefined ? String(body.namaIndo).trim() : undefined;
+      const namaArab = body.namaArab !== undefined ? String(body.namaArab).trim() : undefined;
+      if (!id || (namaIndo !== undefined && !namaIndo)) {
+        return NextResponse.json({ error: "ID dan nama mapel wajib diisi." }, { status: 400 });
+      }
       const mapel = await prisma.roadshowMapel.update({
         where: { id },
         data: {
-          ...(body.namaIndo !== undefined ? { namaIndo: String(body.namaIndo).trim() } : {}),
-          ...(body.namaArab !== undefined ? { namaArab: String(body.namaArab).trim() } : {}),
+          ...(namaIndo !== undefined ? { namaIndo } : {}),
+          ...(namaArab !== undefined ? { namaArab: namaArab || namaIndo || "" } : {}),
           ...(body.urutan !== undefined ? { urutan: Number(body.urutan) } : {}),
           ...(body.hasHarian !== undefined ? { hasHarian: Boolean(body.hasHarian) } : {}),
         },
@@ -157,10 +167,14 @@ export async function PUT(req: Request) {
 
     if (kind === "kelas") {
       const id = String(body.id ?? "");
+      const nama = body.nama !== undefined ? String(body.nama).trim() : undefined;
+      if (!id || (nama !== undefined && !nama)) {
+        return NextResponse.json({ error: "ID dan nama kelas wajib diisi." }, { status: 400 });
+      }
       const kelas = await prisma.roadshowKelas.update({
         where: { id },
         data: {
-          ...(body.nama !== undefined ? { nama: String(body.nama).trim() } : {}),
+          ...(nama !== undefined ? { nama } : {}),
           ...(body.programId !== undefined ? { programId: String(body.programId) } : {}),
           ...(body.waliKelas !== undefined
             ? { waliKelas: body.waliKelas ? String(body.waliKelas).trim() : null }

@@ -80,8 +80,14 @@ export async function PUT(req: Request) {
     });
 
     return NextResponse.json({ sesi });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Update roadshow sesi error:", error);
+    if (error?.code === "P2002") {
+      return NextResponse.json(
+        { error: "Nomor sesi tersebut sudah dipakai pada kegiatan ini." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: "Gagal memperbarui sesi." }, { status: 500 });
   }
 }

@@ -285,6 +285,50 @@ export async function POST(req: Request) {
   }
 }
 
+export async function PUT(req: Request) {
+  const auth = await getRoadshowSession(["roadshow_edit"]);
+  if (!auth) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const kind = body.kind as "pengajar";
+
+    if (kind === "pengajar") {
+      const id = String(body.id ?? "");
+      const nama = body.nama !== undefined ? String(body.nama).trim() : undefined;
+      if (!id || (nama !== undefined && !nama)) {
+        return NextResponse.json(
+          { error: "ID dan nama pengajar wajib diisi." },
+          { status: 400 }
+        );
+      }
+      const pengajar = await prisma.roadshowPengajar.update({
+        where: { id },
+        data: {
+          ...(nama !== undefined ? { nama } : {}),
+          ...(body.userId !== undefined
+            ? { userId: body.userId ? String(body.userId) : null }
+            : {}),
+          ...(body.noHp !== undefined
+            ? { noHp: body.noHp ? String(body.noHp).trim() : null }
+            : {}),
+          ...(body.keterangan !== undefined
+            ? { keterangan: body.keterangan ? String(body.keterangan).trim() : null }
+            : {}),
+        },
+      });
+      return NextResponse.json({ pengajar });
+    }
+
+    return NextResponse.json({ error: "kind tidak valid." }, { status: 400 });
+  } catch (error) {
+    console.error("Update roadshow pengajar error:", error);
+    return NextResponse.json({ error: "Gagal memperbarui pengajar." }, { status: 500 });
+  }
+}
+
 export async function DELETE(req: Request) {
   const auth = await getRoadshowSession(["roadshow_edit"]);
   if (!auth) {

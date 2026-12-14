@@ -123,3 +123,27 @@ export async function GET(req: Request) {
     riwayatSesi,
   });
 }
+
+export async function DELETE(req: Request) {
+  const auth = await getRoadshowSession(["roadshow_edit", "roadshow_absensi"]);
+  if (!auth) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const absenSesiId = searchParams.get("absenSesiId");
+  if (!absenSesiId) {
+    return NextResponse.json({ error: "absenSesiId wajib diisi." }, { status: 400 });
+  }
+
+  try {
+    await prisma.roadshowAbsenSesi.delete({ where: { id: absenSesiId } });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Delete roadshow absen sesi error:", error);
+    return NextResponse.json(
+      { error: "Gagal menghapus riwayat absensi sesi." },
+      { status: 500 }
+    );
+  }
+}

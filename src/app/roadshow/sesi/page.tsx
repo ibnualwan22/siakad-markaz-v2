@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Trash2, Clock } from "lucide-react";
+import { Plus, Trash2, Clock, Pencil } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 type SesiItem = {
@@ -16,6 +16,7 @@ type SesiItem = {
 export default function RoadshowSesiPage() {
   const { activeEventId, activeEvent, canEdit, refreshEvents } = useRoadshow();
   const [sesiList, setSesiList] = useState<SesiItem[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [nomorSesi, setNomorSesi] = useState("1");
   const [nama, setNama] = useState("");
   const [jamMulai, setJamMulai] = useState("08:00");
@@ -43,14 +44,32 @@ export default function RoadshowSesiPage() {
     void loadData();
   }, [loadData]);
 
+  function startEdit(s: SesiItem) {
+    setEditingId(s.id);
+    setNomorSesi(String(s.nomorSesi));
+    setNama(s.nama);
+    setJamMulai(s.jamMulai);
+    setJamSelesai(s.jamSelesai);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setNama("");
+    setJamMulai("08:00");
+    setJamSelesai("09:30");
+    const nextNo =
+      sesiList.length > 0 ? Math.max(...sesiList.map((s) => s.nomorSesi)) + 1 : 1;
+    setNomorSesi(String(nextNo));
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!activeEventId) return;
     const res = await fetch("/api/roadshow/sesi", {
-      method: "POST",
+      method: editingId ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        eventId: activeEventId,
+        ...(editingId ? { id: editingId } : { eventId: activeEventId }),
         nomorSesi: Number(nomorSesi),
         nama: nama.trim() || `Sesi ${nomorSesi}`,
         jamMulai,
@@ -58,10 +77,12 @@ export default function RoadshowSesiPage() {
       }),
     });
     if (!res.ok) {
-      toast.error("Gagal menyimpan sesi");
+      const err = await res.json().catch(() => null);
+      toast.error(err?.error || "Gagal menyimpan sesi");
       return;
     }
-    toast.success("Sesi jam masuk disimpan");
+    toast.success(editingId ? "Sesi diperbarui" : "Sesi jam masuk disimpan");
+    setEditingId(null);
     setNama("");
     await Promise.all([loadData(), refreshEvents()]);
   }
@@ -104,9 +125,20 @@ export default function RoadshowSesiPage() {
           onSubmit={handleSave}
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
         >
-          <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <Clock className="h-4 w-4 text-emerald-600" />
-            Tambah / Update Sesi
+          <div className="flex items-center justify-between text-sm font-bold text-slate-800">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-emerald-600" />
+              {editingId ? "Edit Sesi Jam Masuk" : "Tambah / Update Sesi"}
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Batal Edit
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
             <div className="col-span-1 sm:col-span-2">
@@ -163,7 +195,7 @@ export default function RoadshowSesiPage() {
                 className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
-                Simpan
+                {editingId ? "Update" : "Simpan"}
               </button>
             </div>
           </div>
@@ -205,13 +237,24 @@ export default function RoadshowSesiPage() {
                   <td className="px-4 py-3 font-mono text-slate-700">{s.jamSelesai}</td>
                   {canEdit && (
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(s)}
-                        className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(s)}
+                          title="Edit sesi"
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(s)}
+                          title="Hapus sesi"
+                          className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>

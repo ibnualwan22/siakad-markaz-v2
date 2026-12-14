@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Save, Copy, Settings, FileText, RotateCcw } from "lucide-react";
+import { Save, Copy, Settings, FileText, RotateCcw, BookOpen } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 import { DEFAULT_ROADSHOW_SYAHADAH_WORDING } from "@/lib/roadshow-constants";
 import {
@@ -29,6 +29,20 @@ type ConfigData = {
   doaPenutupArab: string | null;
   ttdUrl: string | null;
   bgUrl: string | null;
+};
+
+type MapelEditItem = {
+  id: string;
+  namaIndo: string;
+  namaArab: string;
+  urutan: number;
+};
+
+type ProgramEditItem = {
+  id: string;
+  namaIndo: string;
+  namaArab: string;
+  mapelList: MapelEditItem[];
 };
 
 export default function RoadshowPengaturanSyahadahPage() {
@@ -59,6 +73,7 @@ export default function RoadshowPengaturanSyahadahPage() {
   );
   const [ttdUrl, setTtdUrl] = useState("");
   const [bgUrl, setBgUrl] = useState("");
+  const [programs, setPrograms] = useState<ProgramEditItem[]>([]);
 
   const applyConfig = useCallback((cfg: ConfigData) => {
     setTanggalCetak(toDateInputValue(cfg.tglCetakIndo) || new Date().toISOString().slice(0, 10));
@@ -94,6 +109,19 @@ export default function RoadshowPengaturanSyahadahPage() {
       if (!res.ok) return;
       const data = await res.json();
       if (data.config) applyConfig(data.config);
+      setPrograms(
+        (data.programs ?? []).map((p: ProgramEditItem) => ({
+          id: p.id,
+          namaIndo: p.namaIndo ?? "",
+          namaArab: p.namaArab ?? "",
+          mapelList: (p.mapelList ?? []).map((m) => ({
+            id: m.id,
+            namaIndo: m.namaIndo ?? "",
+            namaArab: m.namaArab ?? "",
+            urutan: m.urutan ?? 0,
+          })),
+        }))
+      );
     } finally {
       setLoading(false);
     }
@@ -138,6 +166,18 @@ export default function RoadshowPengaturanSyahadahPage() {
           doaPenutupArab,
           ttdUrl,
           bgUrl,
+          programUpdates: programs.map((p) => ({
+            id: p.id,
+            namaIndo: p.namaIndo,
+            namaArab: p.namaArab,
+          })),
+          mapelUpdates: programs.flatMap((p) =>
+            p.mapelList.map((m) => ({
+              id: m.id,
+              namaIndo: m.namaIndo,
+              namaArab: m.namaArab,
+            }))
+          ),
         }),
       });
       if (!res.ok) {
@@ -395,6 +435,14 @@ export default function RoadshowPengaturanSyahadahPage() {
                   {teksKegiatanArab || activeEvent.lembagaMitra}
                 </strong>
               </p>
+              {programs.length > 0 && (
+                <p className="font-arabic text-base text-slate-900">
+                  برنامج{" "}
+                  <strong className="text-rose-800">
+                    {programs[0].namaArab || programs[0].namaIndo}
+                  </strong>
+                </p>
+              )}
               <p className="font-arabic text-base text-slate-900">
                 {teksPeriodeArab}{" "}
                 <strong className="text-rose-800">
@@ -407,6 +455,140 @@ export default function RoadshowPengaturanSyahadahPage() {
               </p>
               <p className="font-arabic text-base text-slate-900">{doaPenutupArab}</p>
             </div>
+          </div>
+
+          {/* Section 2b: Nama Arab Program & Mapel yang tampil di Syahadah */}
+          <div className="space-y-4 border-t border-slate-100 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                  <BookOpen className="h-4 w-4 text-emerald-600" />
+                  Nama Program &amp; Mata Pelajaran di Syahadah (Arab &amp; Indo)
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Sesuaikan penulisan Arab program (mis. <span dir="rtl" className="font-arabic">تركيز الكلام والقواعد</span>) dan mapel tabel nilai (mis. <span dir="rtl" className="font-arabic">مفردات، تعبيرات، كلام، قواعد</span>).
+                </p>
+              </div>
+            </div>
+
+            {programs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-500">
+                Belum ada program &amp; mapel pada kegiatan ini. Tambahkan terlebih dahulu di menu <strong>Program &amp; Kelas</strong>.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {programs.map((prog, pIdx) => (
+                  <div
+                    key={prog.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          Program #{pIdx + 1} (Indonesia)
+                        </label>
+                        <input
+                          value={prog.namaIndo}
+                          disabled={!canSyahadah}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPrograms((prev) =>
+                              prev.map((item) =>
+                                item.id === prog.id ? { ...item, namaIndo: val } : item
+                              )
+                            );
+                          }}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                          Nama Program di Syahadah (Arab) — muncul setelah kata برنامج
+                        </label>
+                        <input
+                          value={prog.namaArab}
+                          disabled={!canSyahadah}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPrograms((prev) =>
+                              prev.map((item) =>
+                                item.id === prog.id ? { ...item, namaArab: val } : item
+                              )
+                            );
+                          }}
+                          dir="rtl"
+                          placeholder="مثال: تركيز الكلام والقواعد"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-base text-right font-arabic"
+                        />
+                      </div>
+                    </div>
+
+                    {prog.mapelList.length > 0 && (
+                      <div className="border-t border-slate-200 pt-3 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Mata Pelajaran ({prog.mapelList.length})
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                          {prog.mapelList.map((mapel, mIdx) => (
+                            <div
+                              key={mapel.id}
+                              className="grid grid-cols-12 gap-2 items-center rounded-lg border border-slate-200 bg-white p-2"
+                            >
+                              <span className="col-span-1 text-center text-[11px] font-bold text-slate-400">
+                                {mIdx + 1}.
+                              </span>
+                              <input
+                                value={mapel.namaIndo}
+                                disabled={!canSyahadah}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPrograms((prev) =>
+                                    prev.map((item) =>
+                                      item.id === prog.id
+                                        ? {
+                                            ...item,
+                                            mapelList: item.mapelList.map((m) =>
+                                              m.id === mapel.id ? { ...m, namaIndo: val } : m
+                                            ),
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                placeholder="Nama Indo"
+                                className="col-span-5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
+                              />
+                              <input
+                                value={mapel.namaArab}
+                                disabled={!canSyahadah}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPrograms((prev) =>
+                                    prev.map((item) =>
+                                      item.id === prog.id
+                                        ? {
+                                            ...item,
+                                            mapelList: item.mapelList.map((m) =>
+                                              m.id === mapel.id ? { ...m, namaArab: val } : m
+                                            ),
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                dir="rtl"
+                                placeholder="الاسم بالعربية"
+                                className="col-span-6 rounded-lg border border-emerald-300 px-2.5 py-1.5 text-sm text-right font-arabic"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Section 3: Pejabat Penandatangan */}

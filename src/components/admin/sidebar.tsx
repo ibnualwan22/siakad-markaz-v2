@@ -63,6 +63,7 @@ type NavItem = {
   requiredRole?: string;
   requiredRoles?: string[];
   keywords?: string;
+  external?: boolean;
 };
 
 type NavGroup = {
@@ -215,6 +216,7 @@ const navigationGroups: NavGroup[] = [
       { href: "/admin/pengaturan/hari-libur", label: "Hari Libur", icon: Calendar, permissionId: "pengaturan_kegiatan", keywords: "tanggal merah libur" },
       { href: "/admin/denah-lokasi", label: "Denah Lokasi Sakan", icon: MapPin, permissionId: ["denah_sakan", "denah_sakan_edit"], keywords: "peta 3d map sakan" },
       { href: "/admin/wifi", label: "Pusat Kontrol WiFi", icon: Wifi, permissionId: "manajemen_user", keywords: "voucher radius internet" },
+      { href: "/api/auth/sso/cms", label: "CMS Materi & Game", icon: Database, requiredRole: "ADMIN", external: true, keywords: "cms roblox mufrodatuna materi game bank soal" },
     ],
   },
 ];
@@ -503,6 +505,11 @@ export function Sidebar({ user, permissions = [] }: { user: any; permissions?: s
     setIsLauncherOpen(false);
     setSearchQuery("");
     setLauncherQuery("");
+    const target = allowedItems.find((i) => i.href === href);
+    if (target?.external) {
+      window.open(href, "_blank", "noopener,noreferrer");
+      return;
+    }
     router.push(href);
   };
 
@@ -513,33 +520,55 @@ export function Sidebar({ user, permissions = [] }: { user: any; permissions?: s
     const isActive = activeHref === item.href;
     const isPinned = pinnedHrefs.includes(item.href);
     const Icon = item.icon;
+    const linkClass = `neu-nav-item flex-1 min-w-0 flex items-center gap-2.5 text-[13px] ${
+      options?.showPin ? "!pr-8" : ""
+    } ${isActive ? "active" : ""}`;
+    const linkContent = (
+      <>
+        <Icon
+          className="h-[17px] w-[17px] shrink-0 transition-colors"
+          style={{ color: isActive ? "var(--color-primary)" : "var(--color-text-subtle)" }}
+        />
+        <span className="truncate flex-1">
+          <span className="block truncate">{item.label}</span>
+          {options?.showGroupSub && item.groupTitle && (
+            <span className="block text-[10px] font-medium opacity-70 truncate">
+              {item.groupTitle}
+            </span>
+          )}
+        </span>
+      </>
+    );
     return (
       <li key={`${options?.showGroupSub ? "srch-" : ""}${item.href}`}>
         <div className="relative group/item flex items-center">
-          <Link
-            href={item.href}
-            onClick={() => {
-              setIsOpen(false);
-              setSearchQuery("");
-            }}
-            className={`neu-nav-item flex-1 min-w-0 flex items-center gap-2.5 text-[13px] ${
-              options?.showPin ? "!pr-8" : ""
-            } ${isActive ? "active" : ""}`}
-            style={!isActive ? { color: "var(--color-text-muted)" } : undefined}
-          >
-            <Icon
-              className="h-[17px] w-[17px] shrink-0 transition-colors"
-              style={{ color: isActive ? "var(--color-primary)" : "var(--color-text-subtle)" }}
-            />
-            <span className="truncate flex-1">
-              <span className="block truncate">{item.label}</span>
-              {options?.showGroupSub && item.groupTitle && (
-                <span className="block text-[10px] font-medium opacity-70 truncate">
-                  {item.groupTitle}
-                </span>
-              )}
-            </span>
-          </Link>
+          {item.external ? (
+            <a
+              href={item.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                setIsOpen(false);
+                setSearchQuery("");
+              }}
+              className={linkClass}
+              style={{ color: "var(--color-text-muted)" }}
+            >
+              {linkContent}
+            </a>
+          ) : (
+            <Link
+              href={item.href}
+              onClick={() => {
+                setIsOpen(false);
+                setSearchQuery("");
+              }}
+              className={linkClass}
+              style={!isActive ? { color: "var(--color-text-muted)" } : undefined}
+            >
+              {linkContent}
+            </Link>
+          )}
           {options?.showPin && isPowerUser && (
             <button
               type="button"

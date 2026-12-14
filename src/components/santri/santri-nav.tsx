@@ -25,12 +25,21 @@ import {
   Vote,
   BookOpen,
   Bell,
-  Moon
+  Moon,
+  Gamepad2,
 } from "lucide-react";
 import { useState } from "react";
 
-const baseNavItems = [
+type SantriNavItem = {
+  href: string;
+  label: string;
+  icon: any;
+  external?: boolean;
+};
+
+const baseNavItems: SantriNavItem[] = [
   { href: "/santri/dashboard", label: "Beranda", icon: LayoutDashboard },
+  { href: "/game", label: "Mufrodatuna", icon: Gamepad2, external: true },
   { href: "/santri/pengumuman", label: "Pengumuman", icon: Bell },
   { href: "/santri/nilai", label: "Nilai", icon: FileText },
   { href: "/santri/ujian", label: "Ujian", icon: ClipboardCheck },
@@ -185,21 +194,28 @@ export function SantriSidebar({
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           const Icon = item.icon;
+          const commonProps = {
+            onClick: () => setMobileOpen(false),
+            className: `neu-nav-item flex items-center gap-3 text-xs ${isActive ? "active" : ""}`,
+            style: {
+              color: isActive
+                ? "var(--color-primary)"
+                : "var(--color-text-muted)",
+              justifyContent: collapsed ? "center" : "flex-start",
+              padding: collapsed ? "12px" : undefined,
+            },
+            title: collapsed ? item.label : undefined,
+          };
+          if (item.external) {
+            return (
+              <a key={item.href} href={item.href} {...commonProps}>
+                <Icon size={18} />
+                {!collapsed && <span>{item.label}</span>}
+              </a>
+            );
+          }
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={`neu-nav-item flex items-center gap-3 text-xs ${isActive ? "active" : ""}`}
-              style={{
-                color: isActive
-                  ? "var(--color-primary)"
-                  : "var(--color-text-muted)",
-                justifyContent: collapsed ? "center" : "flex-start",
-                padding: collapsed ? "12px" : undefined,
-              }}
-              title={collapsed ? item.label : undefined}
-            >
+            <Link key={item.href} href={item.href} {...commonProps}>
               <Icon size={18} />
               {!collapsed && <span>{item.label}</span>}
             </Link>

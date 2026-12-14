@@ -151,17 +151,19 @@ export function TabirotDetailClient({ kelompokId, canEdit }: { kelompokId: strin
       executeSearch(searchQuery);
     }, 400);
     return () => clearTimeout(timeoutId);
-  }, [searchQuery, showSearch, tanggal]);
+  }, [searchQuery, showSearch]);
 
   const executeSearch = async (query: string) => {
     setIsSearching(true);
     try {
-      const sres = await fetch(`/api/admin/absensi/sakan?tanggal=${tanggal}`);
+      const sres = await fetch(`/api/admin/absensi/tabirot/santri?q=${encodeURIComponent(query)}`);
       const sdata = await sres.json();
-      if (sdata.santriList) {
-        const filtered = sdata.santriList.filter((s:any) => s.nama.toLowerCase().includes(query.toLowerCase()));
-        setSearchResults(filtered);
+      if (!sres.ok) {
+        toast.error(sdata.error || "Gagal melakukan pencarian");
+        setSearchResults([]);
+        return;
       }
+      setSearchResults(sdata.santriList || []);
     } catch {
       toast.error("Gagal melakukan pencarian");
     } finally {

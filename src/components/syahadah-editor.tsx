@@ -327,31 +327,67 @@ export function SyahadahEditor({
   return (
     <>
       <style>{`
+        @page {
+          size: 330mm 215mm;
+          margin: 0;
+        }
         html, body { margin: 0; padding: 0; background: #111 !important; }
         @media print {
-          html, body { background: white !important; margin: 0 !important; padding: 0 !important; }
-          @page { size: 330mm 215mm landscape; margin: 0; }
+          * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          html, body {
+            background: white !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 330mm !important;
+            height: 215mm !important;
+            overflow: hidden !important;
+          }
           
           /* Hide EVERYTHING structurally inside body */
-          .lg\\:hidden, aside, footer, .app-footer, header, nav { 
+          .no-print, .lg\\:hidden, aside, footer, .app-footer, header, nav, [data-rht-toaster] { 
             display: none !important; 
           }
           
           /* Strip all layout constraints that shrink the canvas */
-          html, body, main, main > div, .min-h-screen {
+          main, main > div, .min-h-screen, .syahadah-print-wrapper {
             margin: 0 !important;
             padding: 0 !important;
-            height: auto !important;
+            width: 330mm !important;
+            height: 215mm !important;
             min-height: 0 !important;
-            overflow: visible !important;
+            max-width: none !important;
+            overflow: hidden !important;
             background: white !important;
             display: block !important;
+            gap: 0 !important;
           }
           
           .container-syahadah {
+            display: block !important;
+            width: 330mm !important;
+            height: 215mm !important;
             margin: 0 !important;
             padding: 0 !important;
             box-shadow: none !important;
+            overflow: hidden !important;
+            page-break-after: auto !important;
+            break-after: auto !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+
+          .doc-syahadah {
+            width: 330mm !important;
+            height: 215mm !important;
+            transform: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            overflow: hidden !important;
           }
 
           .editor-toolbar, .editor-panel, .editor-crosshair { display: none !important; }
@@ -656,7 +692,7 @@ export function SyahadahEditor({
         )}
 
         {/* Syahadah Preview */}
-        <div className="flex flex-col items-center gap-10 print:gap-0">
+        <div className="syahadah-print-wrapper flex flex-col items-center gap-10 print:gap-0">
           {(() => {
             let DocumentComponent: any = isTurats ? SyahadahTuratsDocument : SyahadahDocument;
             if (isCac) {

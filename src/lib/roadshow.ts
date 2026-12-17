@@ -279,6 +279,27 @@ export async function buildRoadshowCertificateData(santriId: string) {
     }))
   );
 
+  // Martabah Ula: rata-rata tertinggi per program dalam event yang sama,
+  // predikatnya sama seperti syahadah offline.
+  let averagePredikat = computed.averagePredikat;
+  if (program && computed.average > 0 && santri.statusSyahadah !== "MUSYAROKAH") {
+    const peers = await prisma.roadshowSantri.findMany({
+      where: { eventId: santri.eventId, kelas: { programId: program.id } },
+      include: { nilaiList: true, nilaiHarianList: true },
+    });
+    const peerAverages = peers.map((peer) =>
+      computeSantriMapelAverages(
+        mapels,
+        peer.nilaiList.map((n) => ({ mapelId: n.mapelId, usbu: n.usbu, skor: n.skor })),
+        santri.event.jumlahUsbu,
+        peer.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
+      ).average
+    );
+    if (computed.average >= Math.max(...peerAverages)) {
+      averagePredikat = { indo: "Martabah Ula", arab: "الامتياز مع مرتبة الشرف الأولى" };
+    }
+  }
+
   const eventLabel = santri.event.kota
     ? `${santri.event.nama} • ${santri.event.lembagaMitra} (${santri.event.kota})`
     : `${santri.event.nama} • ${santri.event.lembagaMitra}`;
@@ -289,7 +310,7 @@ export async function buildRoadshowCertificateData(santriId: string) {
     programId: program?.id ?? null,
     status: santri.statusSyahadah === "MUSYAROKAH" ? "MUSYAROKAH" : "LULUS",
     average: computed.average,
-    averagePredikat: computed.averagePredikat,
+    averagePredikat,
     masterSantri: {
       nama: santri.nama,
       dufahNama: eventLabel,

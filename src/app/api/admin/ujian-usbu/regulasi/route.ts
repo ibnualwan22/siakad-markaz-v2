@@ -129,11 +129,12 @@ export async function POST(req: NextRequest) {
 
     const saved = await prisma.regulasiSoalUsbu.upsert({
       where: {
-        programId_mapelId_bulanKe_urutanQism: {
+        programId_mapelId_bulanKe_urutanQism_usbuBerlaku: {
           programId,
           mapelId,
           bulanKe: bKe,
           urutanQism: qOrder,
+          usbuBerlaku: String(usbuBerlaku || "1,2"),
         },
       },
       update: {

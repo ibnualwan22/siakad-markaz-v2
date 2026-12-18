@@ -569,11 +569,16 @@ export default function RoadshowNilaiPage() {
             (validFinals.reduce((a, b) => a + b, 0) / validFinals.length) * 100
           ) / 100
         : null;
-    const kkm = activeProgram?.kkm ?? r.kkm ?? 70;
+    const kkm = activeProgram?.kkm ?? r.kkm ?? 60;
+    const hasMapelBelowKkm = validFinals.some((v) => v < kkm);
     const status =
-      overallAvg === null ? null : overallAvg >= kkm ? "LULUS" : "MUSYAROKAH";
+      overallAvg === null
+        ? null
+        : hasMapelBelowKkm || overallAvg < kkm
+          ? "MUSYAROKAH"
+          : "LULUS";
 
-    return { perMapel, overallAvg, status };
+    return { perMapel, overallAvg, status, kkm };
   }
 
   if (!activeEvent) {
@@ -1018,9 +1023,13 @@ export default function RoadshowNilaiPage() {
                                 })}
                                 <td
                                   className={`border-r border-slate-300 px-1.5 py-1.5 text-center font-mono font-extrabold ${
-                                    stat?.rumus === "AKUMULASI_50_50"
-                                      ? "bg-indigo-100/50 text-indigo-950"
-                                      : "bg-slate-50/70 text-slate-800"
+                                    stat?.finalSkor !== null &&
+                                    stat?.finalSkor !== undefined &&
+                                    stat.finalSkor < (activeProgram?.kkm ?? r.kkm ?? 60)
+                                      ? "bg-rose-50 text-rose-700"
+                                      : stat?.rumus === "AKUMULASI_50_50"
+                                        ? "bg-indigo-100/50 text-indigo-950"
+                                        : "bg-slate-50/70 text-slate-800"
                                   }`}
                                   title={breakdownTitle}
                                 >

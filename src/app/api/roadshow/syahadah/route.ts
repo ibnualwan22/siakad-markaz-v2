@@ -6,6 +6,7 @@ import {
   ensureRoadshowSyahadahConfig,
   getRoadshowSession,
   getRoadshowSyahadahLayout,
+  resolveRoadshowSyahadahStatus,
 } from "@/lib/roadshow";
 import { formatDateIndo, translateDateToArabic } from "@/lib/formatters";
 import { getDefaultLayout, getGlobalLayout, getMusyarokahLayout, type LayoutData } from "@/lib/syahadah-layout";
@@ -74,6 +75,13 @@ export async function GET(req: Request) {
       event.jumlahUsbu,
       s.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
     );
+    const resolved = resolveRoadshowSyahadahStatus({
+      storedStatus: s.statusSyahadah,
+      nilaiRows: computed.nilaiRows,
+      average: computed.average,
+      filledCount: computed.filledCount,
+      kkm: s.kelas?.program?.kkm,
+    });
     return {
       id: s.id,
       nama: s.nama,
@@ -83,14 +91,20 @@ export async function GET(req: Request) {
       tanggalLahir: s.tanggalLahir,
       alamat: s.alamat,
       noSyahadah: s.noSyahadah,
-      statusSyahadah: s.statusSyahadah,
+      statusSyahadah: resolved.status,
+      storedStatusSyahadah: s.statusSyahadah,
+      kkm: resolved.kkm,
+      isAutoMusyarokah: resolved.isAutoMusyarokah,
+      hasMapelBelowKkm: resolved.hasMapelBelowKkm,
       kelasId: s.kelasId,
       kelasNama: s.kelas?.nama ?? "-",
       programId: s.kelas?.program?.id ?? null,
       programNama: s.kelas?.program?.namaIndo ?? "-",
       average: computed.average,
-      predikatIndo: computed.averagePredikat.indo,
-      predikatArab: computed.averagePredikat.arab,
+      predikatIndo:
+        resolved.status === "MUSYAROKAH" ? "Musyarokah" : computed.averagePredikat.indo,
+      predikatArab:
+        resolved.status === "MUSYAROKAH" ? "" : computed.averagePredikat.arab,
       filledCount: computed.filledCount,
       totalMapel: computed.totalMapel,
     };

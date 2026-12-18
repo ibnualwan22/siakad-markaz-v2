@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { computeSantriMapelAverages, getRoadshowSession } from "@/lib/roadshow";
+import {
+  computeSantriMapelAverages,
+  getRoadshowSession,
+  resolveRoadshowSyahadahStatus,
+} from "@/lib/roadshow";
 
 export async function GET(req: Request) {
   const auth = await getRoadshowSession(["roadshow", "roadshow_edit", "roadshow_nilai", "roadshow_syahadah"]);
@@ -69,6 +73,13 @@ export async function GET(req: Request) {
       event.jumlahUsbu,
       s.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
     );
+    const resolved = resolveRoadshowSyahadahStatus({
+      storedStatus: s.statusSyahadah,
+      nilaiRows: computed.nilaiRows,
+      average: computed.average,
+      filledCount: computed.filledCount,
+      kkm: s.kelas?.program?.kkm,
+    });
     return {
       santriId: s.id,
       nama: s.nama,
@@ -77,8 +88,9 @@ export async function GET(req: Request) {
       kelasNama: s.kelas?.nama ?? "-",
       programId: s.kelas?.program?.id ?? null,
       programNama: s.kelas?.program?.namaIndo ?? "-",
-      kkm: s.kelas?.program?.kkm ?? 70,
-      statusSyahadah: s.statusSyahadah,
+      kkm: resolved.kkm,
+      statusSyahadah: resolved.status,
+      isAutoMusyarokah: resolved.isAutoMusyarokah,
       ...computed,
     };
   });

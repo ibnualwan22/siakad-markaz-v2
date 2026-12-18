@@ -159,6 +159,52 @@ export function computeSantriMapelAverages(
   };
 }
 
+/**
+ * Menentukan status syahadah Roadshow secara konsisten:
+ * - Otomatis "MUSYAROKAH" bila santri sudah memiliki nilai dan ada nilai mapel
+ *   atau rata-rata yang di bawah KKM program (mengikuti aturan SIAKAD reguler).
+ * - Tetap menghormati override manual "MUSYAROKAH" yang tersimpan di DB.
+ */
+export function resolveRoadshowSyahadahStatus(params: {
+  storedStatus: string | null | undefined;
+  nilaiRows: Array<{ skor: number | null }>;
+  average: number;
+  filledCount: number;
+  kkm: number | null | undefined;
+}): {
+  status: "LULUS" | "MUSYAROKAH";
+  isAutoMusyarokah: boolean;
+  hasMapelBelowKkm: boolean;
+  isAverageBelowKkm: boolean;
+  kkm: number;
+} {
+  const kkm =
+    typeof params.kkm === "number" && Number.isFinite(params.kkm)
+      ? params.kkm
+      : 60;
+  const filledScores = params.nilaiRows
+    .map((r) => r.skor)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+
+  const hasMapelBelowKkm =
+    params.filledCount > 0 && filledScores.some((skor) => skor < kkm);
+  const isAverageBelowKkm = params.filledCount > 0 && params.average < kkm;
+  const isAutoMusyarokah = hasMapelBelowKkm || isAverageBelowKkm;
+
+  const status: "LULUS" | "MUSYAROKAH" =
+    isAutoMusyarokah || params.storedStatus === "MUSYAROKAH"
+      ? "MUSYAROKAH"
+      : "LULUS";
+
+  return {
+    status,
+    isAutoMusyarokah,
+    hasMapelBelowKkm,
+    isAverageBelowKkm,
+    kkm,
+  };
+}
+
 export async function ensureRoadshowSyahadahConfig(eventId: string) {
   const existing = await prisma.roadshowSyahadahConfig.findUnique({
     where: { eventId },
@@ -279,23 +325,44 @@ export async function buildRoadshowCertificateData(santriId: string) {
     }))
   );
 
+  const resolvedStatus = resolveRoadshowSyahadahStatus({
+    storedStatus: santri.statusSyahadah,
+    nilaiRows: computed.nilaiRows,
+    average: computed.average,
+    filledCount: computed.filledCount,
+    kkm: program?.kkm,
+  });
+
   // Martabah Ula: rata-rata tertinggi per program dalam event yang sama,
-  // predikatnya sama seperti syahadah offline.
-  let averagePredikat = computed.averagePredikat;
-  if (program && computed.average > 0 && santri.statusSyahadah !== "MUSYAROKAH") {
+  // hanya untuk santri LULUS (bukan Musyarokah), predikatnya sama seperti syahadah offline.
+  let averagePredikat: { indo: string; arab: string } = computed.averagePredikat;
+  if (program && computed.average > 0 && resolvedStatus.status !== "MUSYAROKAH") {
     const peers = await prisma.roadshowSantri.findMany({
       where: { eventId: santri.eventId, kelas: { programId: program.id } },
       include: { nilaiList: true, nilaiHarianList: true },
     });
-    const peerAverages = peers.map((peer) =>
-      computeSantriMapelAverages(
-        mapels,
-        peer.nilaiList.map((n) => ({ mapelId: n.mapelId, usbu: n.usbu, skor: n.skor })),
-        santri.event.jumlahUsbu,
-        peer.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
-      ).average
-    );
-    if (computed.average >= Math.max(...peerAverages)) {
+    const eligiblePeerAverages = peers
+      .map((peer) => {
+        const peerComputed = computeSantriMapelAverages(
+          mapels,
+          peer.nilaiList.map((n) => ({ mapelId: n.mapelId, usbu: n.usbu, skor: n.skor })),
+          santri.event.jumlahUsbu,
+          peer.nilaiHarianList.map((h) => ({ mapelId: h.mapelId, skor: h.skor }))
+        );
+        const peerStatus = resolveRoadshowSyahadahStatus({
+          storedStatus: peer.statusSyahadah,
+          nilaiRows: peerComputed.nilaiRows,
+          average: peerComputed.average,
+          filledCount: peerComputed.filledCount,
+          kkm: program.kkm,
+        });
+        return peerStatus.status === "LULUS" ? peerComputed.average : null;
+      })
+      .filter((v): v is number => v !== null && v > 0);
+    if (
+      eligiblePeerAverages.length > 0 &&
+      computed.average >= Math.max(...eligiblePeerAverages)
+    ) {
       averagePredikat = { indo: "Martabah Ula", arab: "الامتياز مع مرتبة الشرف الأولى" };
     }
   }
@@ -308,7 +375,9 @@ export async function buildRoadshowCertificateData(santriId: string) {
     santriId: santri.id,
     eventId: santri.eventId,
     programId: program?.id ?? null,
-    status: santri.statusSyahadah === "MUSYAROKAH" ? "MUSYAROKAH" : "LULUS",
+    status: resolvedStatus.status,
+    kkm: resolvedStatus.kkm,
+    isAutoMusyarokah: resolvedStatus.isAutoMusyarokah,
     average: computed.average,
     averagePredikat,
     masterSantri: {

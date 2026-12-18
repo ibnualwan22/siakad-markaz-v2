@@ -17,6 +17,9 @@ type SantriSyahadahRow = {
   programId: string | null;
   programNama: string;
   statusSyahadah: string;
+  kkm?: number;
+  isAutoMusyarokah?: boolean;
+  hasMapelBelowKkm?: boolean;
   average: number;
   predikatIndo: string;
   predikatArab: string;
@@ -58,6 +61,12 @@ export default function RoadshowSyahadahPage() {
 
   async function toggleStatus(row: SantriSyahadahRow) {
     if (!canSyahadah) return;
+    if (row.isAutoMusyarokah) {
+      toast.error(
+        `Status ${row.nama} otomatis MUSYAROKAH karena nilai di bawah KKM (${row.kkm ?? 60}). Perbaiki nilai atau ubah KKM program jika ingin meluluskan.`
+      );
+      return;
+    }
     const nextStatus = row.statusSyahadah === "MUSYAROKAH" ? "LULUS" : "MUSYAROKAH";
     const res = await fetch("/api/roadshow/santri", {
       method: "PUT",
@@ -215,26 +224,41 @@ export default function RoadshowSyahadahPage() {
                   <td className="px-4 py-3 text-slate-600">
                     {r.kelasNama} • {r.programNama}
                   </td>
-                  <td className="px-4 py-3 text-center font-extrabold text-emerald-700">
+                  <td
+                    className={`px-4 py-3 text-center font-extrabold ${
+                      r.isAutoMusyarokah ? "text-amber-700" : "text-emerald-700"
+                    }`}
+                  >
                     {r.filledCount > 0 ? r.average : "-"}
                   </td>
                   <td className="px-4 py-3 text-center font-semibold text-slate-700">
                     {r.filledCount > 0 ? r.predikatIndo : "-"}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <button
-                      type="button"
-                      disabled={!canSyahadah}
-                      onClick={() => void toggleStatus(r)}
-                      title="Klik untuk ganti Lulus / Musyarokah"
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
-                        r.statusSyahadah === "MUSYAROKAH"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-800"
-                      }`}
-                    >
-                      {r.statusSyahadah}
-                    </button>
+                    <div className="inline-flex flex-col items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={!canSyahadah}
+                        onClick={() => void toggleStatus(r)}
+                        title={
+                          r.isAutoMusyarokah
+                            ? `Otomatis Musyarokah karena ada nilai di bawah KKM (${r.kkm ?? 60})`
+                            : "Klik untuk ganti Lulus / Musyarokah"
+                        }
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
+                          r.statusSyahadah === "MUSYAROKAH"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {r.statusSyahadah}
+                      </button>
+                      {r.isAutoMusyarokah && (
+                        <span className="text-[10px] font-semibold text-amber-700">
+                          Otomatis (&lt; KKM {r.kkm ?? 60})
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1.5">

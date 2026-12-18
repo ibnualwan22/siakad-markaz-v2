@@ -3,11 +3,14 @@
 export const SYAHADAH_F4_WIDTH_MM = 330;
 export const SYAHADAH_F4_HEIGHT_MM = 215;
 
-// 330mm x 215mm @ 96dpi
-const FALLBACK_F4_WIDTH_PX = Math.round((SYAHADAH_F4_WIDTH_MM * 96) / 25.4); // 1247
-const FALLBACK_F4_HEIGHT_PX = Math.round((SYAHADAH_F4_HEIGHT_MM * 96) / 25.4); // 813
+// 330mm x 215mm @ 96dpi (exact sub-pixel CSS dimensions)
+const EXACT_F4_WIDTH_PX = (SYAHADAH_F4_WIDTH_MM * 96) / 25.4; // 1247.244...
+const EXACT_F4_HEIGHT_PX = (SYAHADAH_F4_HEIGHT_MM * 96) / 25.4; // 812.598...
+const FALLBACK_F4_WIDTH_PX = Math.round(EXACT_F4_WIDTH_PX); // 1247
+const FALLBACK_F4_HEIGHT_PX = Math.round(EXACT_F4_HEIGHT_PX); // 813
 
 const dataUrlCache = new Map<string, string>();
+let embeddedFontsCssPromise: Promise<string> | null = null;
 
 export function sanitizeFileName(raw: string, fallback = "syahadah"): string {
   const cleaned = raw
@@ -69,6 +72,54 @@ async function resolveAssetToDataUrl(url: string): Promise<string | null> {
   }
 }
 
+/**
+ * Ambil & inline Google Fonts (Amiri, Scheherazade New) sebagai data URI agar
+ * rendering SVG <foreignObject> tetap memakai font Arab yang sama di OS non-Windows
+ * (di Windows, font sistem "Traditional Arabic" otomatis terbaca langsung).
+ */
+async function getEmbeddedGoogleFontsCss(): Promise<string> {
+  if (embeddedFontsCssPromise) return embeddedFontsCssPromise;
+
+  embeddedFontsCssPromise = (async () => {
+    try {
+      const fontLinks = Array.from(
+        document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]')
+      ) as HTMLLinkElement[];
+
+      const cssChunks: string[] = [];
+      for (const link of fontLinks) {
+        if (!link.href) continue;
+        // Hanya inline stylesheet yang memuat font Arab syahadah
+        if (!/Amiri|Scheherazade/i.test(link.href)) continue;
+        const res = await fetch(link.href, { mode: "cors" });
+        if (!res.ok) continue;
+        let cssText = await res.text();
+
+        const urlMatches = Array.from(cssText.matchAll(/url\((['"]?)(https?:\/\/[^)'"]+)\1\)/g));
+        const uniqueFontUrls = Array.from(new Set(urlMatches.map((m) => m[2])));
+        const fontMap = new Map<string, string>();
+
+        await Promise.all(
+          uniqueFontUrls.map(async (fontUrl) => {
+            const dataUrl = await resolveAssetToDataUrl(fontUrl);
+            if (dataUrl) fontMap.set(fontUrl, dataUrl);
+          })
+        );
+
+        for (const [fontUrl, dataUrl] of fontMap.entries()) {
+          cssText = cssText.split(fontUrl).join(dataUrl);
+        }
+        cssChunks.push(cssText);
+      }
+      return cssChunks.join("\n");
+    } catch {
+      return "";
+    }
+  })();
+
+  return embeddedFontsCssPromise;
+}
+
 async function waitForImagesInElement(el: HTMLElement): Promise<void> {
   const imgs = Array.from(el.querySelectorAll("img"));
   await Promise.all(
@@ -84,7 +135,10 @@ async function waitForImagesInElement(el: HTMLElement): Promise<void> {
   );
 }
 
-async function preloadElementAssets(el: HTMLElement): Promise<Map<string, string>> {
+async function preloadElementAssets(el: HTMLElement): Promise<{
+  resolved: Map<string, string>;
+  allResolved: boolean;
+}> {
   const urls = new Set<string>();
   el.querySelectorAll("img").forEach((img) => {
     const src = img.getAttribute("src");
@@ -99,38 +153,194 @@ async function preloadElementAssets(el: HTMLElement): Promise<Map<string, string
   });
 
   const resolved = new Map<string, string>();
+  let allResolved = true;
+
   await Promise.all(
     Array.from(urls).map(async (u) => {
       const dataUrl = await resolveAssetToDataUrl(u);
-      if (dataUrl) resolved.set(u, dataUrl);
+      if (dataUrl) {
+        resolved.set(u, dataUrl);
+      } else {
+        allResolved = false;
+      }
     })
   );
-  return resolved;
+
+  return { resolved, allResolved };
 }
 
 /**
- * Tangkap satu elemen `.doc-syahadah` (330mm x 215mm) menjadi Canvas tajam
- * persis sesuai layout editor tanpa terpengaruh scroll, scale layar, atau warna oklch Tailwind v4.
+ * Preflight minimal yang menyamai Tailwind CSS v4 (khususnya line-height: 1.5,
+ * margin/padding reset, table border-collapse, dan display: block pada img/svg)
+ * agar posisi teks, tabel, stempel, dan tanda tangan 100% identik dengan preview browser.
  */
-export async function captureSyahadahCanvas(
+function buildExportBaseCss(embeddedFontsCss = ""): string {
+  return `
+    ${embeddedFontsCss}
+    *, ::after, ::before {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border: 0 solid;
+    }
+    html, body, .syahadah-export-host {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: ${SYAHADAH_F4_WIDTH_MM}mm !important;
+      height: ${SYAHADAH_F4_HEIGHT_MM}mm !important;
+      overflow: hidden !important;
+      background: #ffffff !important;
+      color: #1E2938;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    b, strong { font-weight: bolder; }
+    table { text-indent: 0; border-color: inherit; border-collapse: collapse; }
+    img, svg { display: block; vertical-align: middle; max-width: none; }
+    .editor-crosshair { display: none !important; }
+    .syahadah-element,
+    .syahadah-element:hover,
+    .syahadah-element.selected {
+      outline: none !important;
+      outline-offset: 0 !important;
+      cursor: default !important;
+    }
+    .syahadah-element.selected::after { display: none !important; }
+  `;
+}
+
+function sanitizeClonedDocNode(
+  clonedEl: HTMLElement,
+  assetMap: Map<string, string>
+) {
+  clonedEl.style.position = "relative";
+  clonedEl.style.top = "0";
+  clonedEl.style.left = "0";
+  clonedEl.style.width = `${SYAHADAH_F4_WIDTH_MM}mm`;
+  clonedEl.style.height = `${SYAHADAH_F4_HEIGHT_MM}mm`;
+  clonedEl.style.margin = "0";
+  clonedEl.style.padding = "0";
+  clonedEl.style.transform = "none";
+  clonedEl.style.boxShadow = "none";
+  clonedEl.style.overflow = "hidden";
+
+  clonedEl.querySelectorAll(".editor-crosshair").forEach((node) => node.remove());
+  clonedEl.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+
+  clonedEl.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src") || "";
+    const dataUrl = assetMap.get(src);
+    if (dataUrl) {
+      img.setAttribute("src", dataUrl);
+    } else if (src.startsWith("http://") || src.startsWith("https://")) {
+      img.setAttribute("crossorigin", "anonymous");
+    }
+  });
+
+  clonedEl.querySelectorAll("svg").forEach((svg) => {
+    if (!svg.getAttribute("xmlns")) {
+      svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    }
+    if (!svg.getAttribute("xmlns:xlink")) {
+      svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    }
+  });
+
+  clonedEl.querySelectorAll("svg image").forEach((svgImg) => {
+    const href =
+      svgImg.getAttribute("href") ||
+      svgImg.getAttribute("xlink:href") ||
+      svgImg.getAttributeNS("http://www.w3.org/1999/xlink", "href") ||
+      "";
+    const dataUrl = assetMap.get(href);
+    if (dataUrl) {
+      svgImg.setAttribute("href", dataUrl);
+      svgImg.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", dataUrl);
+    }
+  });
+}
+
+/**
+ * Render primer menggunakan SVG <foreignObject> bawaan browser (Blink/HarfBuzz).
+ * Menghindari bug pergeseran baseline teks Arab & isi sel tabel milik html2canvas,
+ * sehingga hasil PNG/PDF 100% persis seperti tampilan di halaman Atur Layout.
+ */
+async function captureViaForeignObject(
   docEl: HTMLElement,
-  scale = 3
+  assetMap: Map<string, string>,
+  scale: number
 ): Promise<HTMLCanvasElement> {
-  try {
-    await (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
-  } catch {
-    // abaikan
+  const cssW = EXACT_F4_WIDTH_PX;
+  const cssH = EXACT_F4_HEIGHT_PX;
+  const outW = Math.round(cssW * scale);
+  const outH = Math.round(cssH * scale);
+
+  const embeddedFontsCss = await getEmbeddedGoogleFontsCss();
+
+  const host = document.createElement("div");
+  host.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+  host.className = "syahadah-export-host";
+
+  const styleEl = document.createElement("style");
+  styleEl.textContent = buildExportBaseCss(embeddedFontsCss);
+  host.appendChild(styleEl);
+
+  const clonedEl = docEl.cloneNode(true) as HTMLElement;
+  sanitizeClonedDocNode(clonedEl, assetMap);
+  host.appendChild(clonedEl);
+
+  const serializedXhtml = new XMLSerializer().serializeToString(host);
+  const svgMarkup =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${outW}" height="${outH}" viewBox="0 0 ${cssW.toFixed(3)} ${cssH.toFixed(3)}">` +
+    `<foreignObject x="0" y="0" width="${cssW.toFixed(3)}" height="${cssH.toFixed(3)}">${serializedXhtml}</foreignObject>` +
+    `</svg>`;
+
+  const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+  const svgDataUrl = await blobToDataUrl(svgBlob);
+
+  const img = new Image();
+  img.decoding = "sync";
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("SVG foreignObject gagal dimuat"));
+    img.src = svgDataUrl;
+  });
+
+  if (typeof img.decode === "function") {
+    try {
+      await img.decode();
+    } catch {
+      // lanjutkan dengan onload
+    }
   }
 
-  await waitForImagesInElement(docEl);
-  const assetMap = await preloadElementAssets(docEl);
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context tidak tersedia");
 
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(img, 0, 0, outW, outH);
+
+  // Pastikan canvas tidak tainted sebelum dikembalikan
+  canvas.toDataURL("image/jpeg", 0.1);
+  return canvas;
+}
+
+/** Fallback html2canvas bila ada gambar remote tanpa header CORS. */
+async function captureViaHtml2Canvas(
+  docEl: HTMLElement,
+  assetMap: Map<string, string>,
+  scale: number
+): Promise<HTMLCanvasElement> {
   const targetW = docEl.offsetWidth || FALLBACK_F4_WIDTH_PX;
   const targetH = docEl.offsetHeight || FALLBACK_F4_HEIGHT_PX;
-
   const { default: html2canvas } = await import("html2canvas");
 
-  const canvas = await html2canvas(docEl, {
+  return html2canvas(docEl, {
     scale,
     useCORS: true,
     allowTaint: false,
@@ -145,8 +355,6 @@ export async function captureSyahadahCanvas(
     scrollX: 0,
     scrollY: 0,
     onclone: (clonedDoc: Document, clonedEl: HTMLElement) => {
-      // Hapus stylesheet Tailwind v4 (mengandung oklch/lab yang bikin html2canvas@1.4 error)
-      // dan tetap pertahankan link Google Fonts agar font Arab konsisten.
       clonedDoc.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
         const href = link.getAttribute("href") || "";
         if (!href.includes("fonts.googleapis.com")) {
@@ -156,84 +364,41 @@ export async function captureSyahadahCanvas(
       clonedDoc.querySelectorAll("style").forEach((s) => s.remove());
 
       const resetStyle = clonedDoc.createElement("style");
-      resetStyle.textContent = `
-        *, *::before, *::after { box-sizing: border-box; }
-        html, body {
-          margin: 0 !important;
-          padding: 0 !important;
-          width: ${SYAHADAH_F4_WIDTH_MM}mm !important;
-          height: ${SYAHADAH_F4_HEIGHT_MM}mm !important;
-          overflow: hidden !important;
-          background: #ffffff !important;
-          color: #000000 !important;
-        }
-        p, h1, h2, h3, h4, h5, h6 { margin: 0; }
-        img, svg { display: block; max-width: none; }
-        table { border-collapse: collapse; }
-        .editor-crosshair { display: none !important; }
-        .syahadah-element,
-        .syahadah-element:hover,
-        .syahadah-element.selected {
-          outline: none !important;
-          outline-offset: 0 !important;
-        }
-        .syahadah-element.selected::after { display: none !important; }
-      `;
+      resetStyle.textContent = buildExportBaseCss();
       clonedDoc.head.appendChild(resetStyle);
 
-      // Isolasi hanya elemen syahadah di pojok kiri atas (0,0) agar bebas bug scroll & zoom layar.
-      clonedEl.style.position = "relative";
-      clonedEl.style.top = "0";
-      clonedEl.style.left = "0";
-      clonedEl.style.width = `${SYAHADAH_F4_WIDTH_MM}mm`;
-      clonedEl.style.height = `${SYAHADAH_F4_HEIGHT_MM}mm`;
-      clonedEl.style.margin = "0";
-      clonedEl.style.padding = "0";
-      clonedEl.style.transform = "none";
-      clonedEl.style.boxShadow = "none";
-      clonedEl.style.overflow = "hidden";
-
-      clonedEl.querySelectorAll(".editor-crosshair").forEach((node) => node.remove());
-      clonedEl.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
-
-      // Inline data URL ke semua <img> & <svg><image> (logo di tengah QR Code).
-      clonedEl.querySelectorAll("img").forEach((img) => {
-        const src = img.getAttribute("src") || "";
-        const dataUrl = assetMap.get(src);
-        if (dataUrl) {
-          img.setAttribute("src", dataUrl);
-        } else if (src.startsWith("http://") || src.startsWith("https://")) {
-          img.setAttribute("crossorigin", "anonymous");
-        }
-      });
-
-      clonedEl.querySelectorAll("svg").forEach((svg) => {
-        if (!svg.getAttribute("xmlns")) {
-          svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-        }
-        if (!svg.getAttribute("xmlns:xlink")) {
-          svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
-        }
-      });
-
-      clonedEl.querySelectorAll("svg image").forEach((svgImg) => {
-        const href =
-          svgImg.getAttribute("href") ||
-          svgImg.getAttribute("xlink:href") ||
-          svgImg.getAttributeNS("http://www.w3.org/1999/xlink", "href") ||
-          "";
-        const dataUrl = assetMap.get(href);
-        if (dataUrl) {
-          svgImg.setAttribute("href", dataUrl);
-          svgImg.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", dataUrl);
-        }
-      });
-
+      sanitizeClonedDocNode(clonedEl, assetMap);
       clonedDoc.body.replaceChildren(clonedEl);
     },
   });
+}
 
-  return canvas;
+/**
+ * Tangkap satu elemen `.doc-syahadah` (330mm x 215mm) menjadi Canvas tajam
+ * persis sesuai layout editor tanpa terpengaruh scroll, scale layar, atau pergeseran baseline font Arab.
+ */
+export async function captureSyahadahCanvas(
+  docEl: HTMLElement,
+  scale = 3
+): Promise<HTMLCanvasElement> {
+  try {
+    await (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+  } catch {
+    // abaikan
+  }
+
+  await waitForImagesInElement(docEl);
+  const { resolved: assetMap, allResolved } = await preloadElementAssets(docEl);
+
+  if (allResolved) {
+    try {
+      return await captureViaForeignObject(docEl, assetMap, scale);
+    } catch (err) {
+      console.warn("SVG foreignObject capture fallback to html2canvas:", err);
+    }
+  }
+
+  return captureViaHtml2Canvas(docEl, assetMap, scale);
 }
 
 function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
@@ -449,7 +614,7 @@ export async function downloadBatchSyahadahPngZip(
     const bytes = await canvasToPngBytes(canvas);
 
     const prefix = String(i + 1).padStart(padWidth, "0");
-    let base = `${prefix}-${sanitizeFileName(item.filenameBase)}`;
+    const base = `${prefix}-${sanitizeFileName(item.filenameBase)}`;
     let candidate = `${base}.png`;
     let dup = 2;
     while (usedNames.has(candidate)) {

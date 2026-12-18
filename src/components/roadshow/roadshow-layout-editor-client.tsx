@@ -58,6 +58,8 @@ export function RoadshowLayoutEditorClient({
       backLabel={backLabel}
       titleLabel={titleLabel}
       customSave={handleCustomSave}
+      enableExport
+      exportFileName={`Syahadah-Roadshow-${titleLabel}`}
     />
   );
 }

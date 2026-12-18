@@ -17,6 +17,7 @@ import {
   DEFAULT_ELEMENT_FONT_SIZE,
   getDefaultLayout,
 } from "@/lib/syahadah-layout";
+import { downloadSyahadahPdf, downloadSyahadahPng } from "@/lib/syahadah-export";
 
 type SyahadahEditorProps = {
   qrUrl: string;
@@ -33,6 +34,8 @@ type SyahadahEditorProps = {
   isMartabah?: boolean;
   isCac?: boolean;
   customSave?: (layout: LayoutData) => Promise<boolean>;
+  enableExport?: boolean;
+  exportFileName?: string;
 };
 
 const STEP_OPTIONS = [0.5, 1, 2, 5];
@@ -52,6 +55,8 @@ export function SyahadahEditor({
   isMartabah = false,
   isCac = false,
   customSave,
+  enableExport = false,
+  exportFileName,
 }: SyahadahEditorProps) {
   const router = useRouter();
   const [layout, setLayout] = useState<LayoutData>(initialLayout);
@@ -61,9 +66,57 @@ export function SyahadahEditor({
   const [editorActive, setEditorActive] = useState(mode !== "per-santri");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [exportingType, setExportingType] = useState<"pdf" | "png" | null>(null);
+  const [exportError, setExportError] = useState("");
   const [history, setHistory] = useState<LayoutData[]>([initialLayout]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const autoExportTriggeredRef = useRef(false);
+
+  const handleExport = useCallback(
+    async (format: "pdf" | "png") => {
+      if (exportingType) return;
+      const docEl = containerRef.current?.querySelector(".doc-syahadah") as HTMLElement | null;
+      if (!docEl) {
+        setExportError("Dokumen syahadah tidak ditemukan di halaman.");
+        return;
+      }
+
+      setExportingType(format);
+      setExportError("");
+      try {
+        const baseName =
+          exportFileName ||
+          `Syahadah-${data?.masterSantri?.nama || titleLabel || "dokumen"}`;
+        if (format === "pdf") {
+          await downloadSyahadahPdf(docEl, baseName, 3);
+        } else {
+          await downloadSyahadahPng(docEl, baseName, 3);
+        }
+      } catch (err) {
+        console.error(`Export ${format.toUpperCase()} failed:`, err);
+        setExportError(
+          `Gagal mengunduh ${format.toUpperCase()}. Pastikan seluruh gambar template sudah termuat lalu coba lagi.`
+        );
+      } finally {
+        setExportingType(null);
+      }
+    },
+    [exportingType, exportFileName, data?.masterSantri?.nama, titleLabel]
+  );
+
+  useEffect(() => {
+    if (!enableExport || autoExportTriggeredRef.current) return;
+    if (typeof window === "undefined") return;
+    const auto = new URLSearchParams(window.location.search).get("auto");
+    if (auto !== "pdf" && auto !== "png") return;
+
+    autoExportTriggeredRef.current = true;
+    const timer = setTimeout(() => {
+      void handleExport(auto);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [enableExport, handleExport]);
 
   // Push to history
   const pushHistory = useCallback((newLayout: LayoutData) => {
@@ -412,11 +465,11 @@ export function SyahadahEditor({
               <p className="text-[11px] text-slate-500">Klik elemen → Arrow keys untuk geser posisi</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setEditorActive(!editorActive)}
-              className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+              className={`rounded-full px-5 py-2.5 text-sm font-semibold transition cursor-pointer ${
                 editorActive
                   ? "bg-blue-600 text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500"
                   : "bg-neutral-700 text-slate-300 hover:bg-neutral-600"
@@ -424,15 +477,46 @@ export function SyahadahEditor({
             >
               {editorActive ? "🎨 Editor Aktif" : "🎨 Mode Editor"}
             </button>
+            {enableExport && (
+              <>
+                <button
+                  type="button"
+                  disabled={exportingType !== null}
+                  onClick={() => void handleExport("pdf")}
+                  className="rounded-full bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                  title="Unduh file PDF ukuran tepat F4 Landscape (330 × 215 mm)"
+                >
+                  {exportingType === "pdf" ? "⏳ Membuat PDF..." : "📄 Unduh PDF (F4)"}
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingType !== null}
+                  onClick={() => void handleExport("png")}
+                  className="rounded-full bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
+                  title="Unduh gambar PNG resolusi tinggi proporsi F4 (330 × 215 mm)"
+                >
+                  {exportingType === "png" ? "⏳ Membuat PNG..." : "🖼️ Unduh PNG"}
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
-              className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 transition hover:bg-slate-100"
+              className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 transition hover:bg-slate-100 cursor-pointer"
             >
               🖨️ Cetak
             </button>
           </div>
         </div>
+
+        {exportError && (
+          <div
+            className="no-print mx-auto mb-4 rounded-xl border border-rose-500/40 bg-rose-950/70 px-4 py-2.5 text-xs font-semibold text-rose-200 print:hidden"
+            style={{ maxWidth: "330mm" }}
+          >
+            {exportError}
+          </div>
+        )}
 
         {/* Editor Control Panel */}
         {editorActive && (

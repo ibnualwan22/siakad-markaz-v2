@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Printer, QrCode, Search, ExternalLink, Settings } from "lucide-react";
+import { Printer, QrCode, Search, ExternalLink, Settings, FileText, FileImage } from "lucide-react";
 import { useRoadshow } from "@/components/roadshow/roadshow-context";
 
 type KelasOpt = { id: string; nama: string; program: { id: string; namaIndo: string } };
@@ -90,6 +90,11 @@ export default function RoadshowSyahadahPage() {
   if (filterKelas) bulkQs.set("kelasId", filterKelas);
   else if (filterProgram) bulkQs.set("programId", filterProgram);
 
+  const bulkPdfQs = new URLSearchParams(bulkQs);
+  bulkPdfQs.set("auto", "pdf");
+  const bulkPngQs = new URLSearchParams(bulkQs);
+  bulkPngQs.set("auto", "png");
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,8 +103,8 @@ export default function RoadshowSyahadahPage() {
             Cetak Syahadah Roadshow
           </h1>
           <p className="text-sm text-slate-500">
-            Cetak syahadah satuan atau massal (konsep syahadah Markaz Arabiyah
-            lengkap dengan QR Code verifikasi publik).
+            Cetak atau unduh PDF/PNG ukuran F4 (330 × 215 mm) secara satuan maupun
+            batch sesuai pengaturan layout.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -111,11 +116,27 @@ export default function RoadshowSyahadahPage() {
             Edit Pengaturan &amp; Nama Arab
           </Link>
           <Link
+            href={`/roadshow/syahadah/cetak-bulk?${bulkPdfQs.toString()}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+            title="Unduh 1 file PDF F4 berisi semua syahadah sesuai filter"
+          >
+            <FileText className="h-4 w-4" />
+            Batch PDF ({rows.length})
+          </Link>
+          <Link
+            href={`/roadshow/syahadah/cetak-bulk?${bulkPngQs.toString()}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-sky-700"
+            title="Unduh paket ZIP berisi gambar PNG F4 semua syahadah sesuai filter"
+          >
+            <FileImage className="h-4 w-4" />
+            Batch PNG ({rows.length})
+          </Link>
+          <Link
             href={`/roadshow/syahadah/cetak-bulk?${bulkQs.toString()}`}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
           >
             <Printer className="h-4 w-4" />
-            Cetak Massal ({filtered.length} Santri)
+            Cetak Massal ({rows.length})
           </Link>
         </div>
       </div>
@@ -226,6 +247,22 @@ export default function RoadshowSyahadahPage() {
                         <QrCode className="h-3.5 w-3.5" />
                         QR
                         <ExternalLink className="h-3 w-3 opacity-60" />
+                      </Link>
+                      <Link
+                        href={`/roadshow/syahadah/cetak/${r.id}?auto=pdf`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                        title="Unduh PDF ukuran F4 (330 × 215 mm)"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        PDF
+                      </Link>
+                      <Link
+                        href={`/roadshow/syahadah/cetak/${r.id}?auto=png`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sky-700"
+                        title="Unduh gambar PNG ukuran F4"
+                      >
+                        <FileImage className="h-3.5 w-3.5" />
+                        PNG
                       </Link>
                       <Link
                         href={`/roadshow/syahadah/cetak/${r.id}`}

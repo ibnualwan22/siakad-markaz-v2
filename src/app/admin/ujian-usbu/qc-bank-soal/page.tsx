@@ -277,11 +277,10 @@ export default function QCBankSoalPage() {
               </span>
             )}
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${
-                activeUsbuFromDufah > 0
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                  : "bg-slate-50 border-slate-200 text-slate-600"
-              }`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${activeUsbuFromDufah > 0
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-slate-50 border-slate-200 text-slate-600"
+                }`}
             >
               Berlaku Saat Ini: {qcData.context.activeUsbuLabel}
             </span>
@@ -316,29 +315,26 @@ export default function QCBankSoalPage() {
                     setSelectedUsbu(u);
                     setExpandedRows(new Set());
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
-                    isSelected
-                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                      : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-                  }`}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${isSelected
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                    : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                    }`}
                 >
                   <span>Usbu&apos; {u}</span>
                   {dateRange && (
                     <span
-                      className={`text-[10px] font-semibold ${
-                        isSelected ? "text-indigo-100" : "text-gray-400"
-                      }`}
+                      className={`text-[10px] font-semibold ${isSelected ? "text-indigo-100" : "text-gray-400"
+                        }`}
                     >
                       ({dateRange})
                     </span>
                   )}
                   {isDufahActive && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
-                        isSelected
-                          ? "bg-emerald-400 text-emerald-950"
-                          : "bg-emerald-100 text-emerald-700"
-                      }`}
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${isSelected
+                        ? "bg-emerald-400 text-emerald-950"
+                        : "bg-emerald-100 text-emerald-700"
+                        }`}
                     >
                       Aktif
                     </span>
@@ -400,23 +396,21 @@ export default function QCBankSoalPage() {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 ${
-                statusFilter === tab.key
-                  ? tab.key === "BELUM_SESUAI"
-                    ? "bg-rose-600 text-white border-rose-600"
-                    : tab.key === "SESUAI"
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-gray-800 text-white border-gray-800"
-                  : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 ${statusFilter === tab.key
+                ? tab.key === "BELUM_SESUAI"
+                  ? "bg-rose-600 text-white border-rose-600"
+                  : tab.key === "SESUAI"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-gray-800 text-white border-gray-800"
+                : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                  statusFilter === tab.key
-                    ? "bg-white/20 text-white"
-                    : "bg-gray-200 text-gray-700"
-                }`}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${statusFilter === tab.key
+                  ? "bg-white/20 text-white"
+                  : "bg-gray-200 text-gray-700"
+                  }`}
               >
                 {tab.count}
               </span>
@@ -431,19 +425,17 @@ export default function QCBankSoalPage() {
           <button
             type="button"
             onClick={() => setStatusFilter("BELUM_SESUAI")}
-            className={`text-left rounded-2xl p-5 border-2 shadow-sm transition hover:shadow-md ${
-              summary.nonCompliantProgramsCount > 0
-                ? "bg-rose-50 border-rose-200"
-                : "bg-white border-gray-100"
-            }`}
+            className={`text-left rounded-2xl p-5 border-2 shadow-sm transition hover:shadow-md ${summary.nonCompliantProgramsCount > 0
+              ? "bg-rose-50 border-rose-200"
+              : "bg-white border-gray-100"
+              }`}
           >
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 block">
               Program Belum Sesuai Panduan
             </span>
             <div
-              className={`text-3xl font-extrabold mt-1 flex items-center gap-2 ${
-                summary.nonCompliantProgramsCount > 0 ? "text-rose-700" : "text-emerald-600"
-              }`}
+              className={`text-3xl font-extrabold mt-1 flex items-center gap-2 ${summary.nonCompliantProgramsCount > 0 ? "text-rose-700" : "text-emerald-600"
+                }`}
             >
               {summary.nonCompliantProgramsCount}
               <span className="text-sm font-semibold text-gray-400">
@@ -583,17 +575,15 @@ export default function QCBankSoalPage() {
           filteredPrograms.map((prog) => (
             <div
               key={prog.programId}
-              className={`bg-white rounded-2xl shadow-sm border-2 overflow-hidden ${
-                prog.isCompliant ? "border-emerald-200" : "border-rose-200"
-              }`}
+              className={`bg-white rounded-2xl shadow-sm border-2 overflow-hidden ${prog.isCompliant ? "border-emerald-200" : "border-rose-200"
+                }`}
             >
               {/* Program Card Header */}
               <div
-                className={`px-5 py-3.5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  prog.isCompliant
-                    ? "bg-emerald-600 border-emerald-700 text-white"
-                    : "bg-slate-800 border-slate-900 text-white"
-                }`}
+                className={`px-5 py-3.5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${prog.isCompliant
+                  ? "bg-emerald-600 border-emerald-700 text-white"
+                  : "bg-slate-800 border-slate-900 text-white"
+                  }`}
               >
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="font-bold font-display text-base flex items-center gap-2">
@@ -611,11 +601,10 @@ export default function QCBankSoalPage() {
                   </h2>
 
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
-                      prog.isCompliant
-                        ? "bg-emerald-800/60 text-emerald-100"
-                        : "bg-rose-500 text-white"
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${prog.isCompliant
+                      ? "bg-emerald-800/60 text-emerald-100"
+                      : "bg-rose-500 text-white"
+                      }`}
                   >
                     {prog.isCompliant
                       ? "Sesuai Panduan"
@@ -632,7 +621,7 @@ export default function QCBankSoalPage() {
                   </span>
                   <Link
                     href={`/admin/ujian-usbu/bank-soal?programId=${prog.programId}&usbuKe=${currentUsbu}`}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white text-gray-800 hover:bg-gray-100 font-bold transition shadow-sm"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white !text-gray-800 hover:bg-gray-100 font-bold transition shadow-sm"
                   >
                     Bank Soal <ArrowRight size={13} />
                   </Link>
@@ -663,13 +652,12 @@ export default function QCBankSoalPage() {
                         <React.Fragment key={m.mapelId}>
                           <tr
                             onClick={() => toggleRow(rowKey)}
-                            className={`transition-colors cursor-pointer group ${
-                              isExpanded
-                                ? "bg-indigo-50/40"
-                                : m.status === "SESUAI"
-                                  ? "hover:bg-slate-50"
-                                  : "bg-rose-50/20 hover:bg-rose-50/40"
-                            }`}
+                            className={`transition-colors cursor-pointer group ${isExpanded
+                              ? "bg-indigo-50/40"
+                              : m.status === "SESUAI"
+                                ? "hover:bg-slate-50"
+                                : "bg-rose-50/20 hover:bg-rose-50/40"
+                              }`}
                           >
                             <td className="px-5 py-4 text-gray-400">
                               <button
@@ -712,13 +700,12 @@ export default function QCBankSoalPage() {
                                   return (
                                     <span
                                       key={`${q.urutanQism}-${q.tipeSoal}`}
-                                      className={`text-[10px] font-bold px-2 py-1 rounded-md border ${
-                                        qOver
-                                          ? "bg-rose-50 text-rose-700 border-rose-200"
-                                          : qOk
-                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                            : "bg-amber-50 text-amber-800 border-amber-200"
-                                      }`}
+                                      className={`text-[10px] font-bold px-2 py-1 rounded-md border ${qOver
+                                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                                        : qOk
+                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          : "bg-amber-50 text-amber-800 border-amber-200"
+                                        }`}
                                     >
                                       Q{q.urutanQism} {q.tipeLabel} ({q.terpilihJumlah}/
                                       {q.targetJumlah} • @{fmtNum(q.targetBobot)}pt)
@@ -822,18 +809,17 @@ export default function QCBankSoalPage() {
                                                 </td>
                                                 <td className="py-2.5 px-3 text-center">
                                                   <span
-                                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                                      q.status === "PAS" &&
+                                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${q.status === "PAS" &&
                                                       q.bobotMismatchCount === 0
-                                                        ? "bg-emerald-100 text-emerald-800"
-                                                        : q.status === "LEBIH" ||
-                                                            q.bobotMismatchCount > 0
-                                                          ? "bg-rose-100 text-rose-800"
-                                                          : "bg-amber-100 text-amber-800"
-                                                    }`}
+                                                      ? "bg-emerald-100 text-emerald-800"
+                                                      : q.status === "LEBIH" ||
+                                                        q.bobotMismatchCount > 0
+                                                        ? "bg-rose-100 text-rose-800"
+                                                        : "bg-amber-100 text-amber-800"
+                                                      }`}
                                                   >
                                                     {q.status === "PAS" &&
-                                                    q.bobotMismatchCount === 0
+                                                      q.bobotMismatchCount === 0
                                                       ? "✓ PAS"
                                                       : q.bobotMismatchCount > 0
                                                         ? "BOBOT BEDA"
@@ -873,7 +859,7 @@ export default function QCBankSoalPage() {
                                   <div className="flex justify-end">
                                     <Link
                                       href={`/admin/ujian-usbu/bank-soal?programId=${prog.programId}&mapelId=${m.mapelId}&usbuKe=${currentUsbu}`}
-                                      className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold rounded-xl shadow-sm transition-colors"
+                                      className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 !text-white px-4 py-2 text-xs font-bold rounded-xl shadow-sm transition-colors"
                                     >
                                       Kelola Soal Mapel Ini di Bank Soal <ArrowRight size={14} />
                                     </Link>

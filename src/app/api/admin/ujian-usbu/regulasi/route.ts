@@ -62,13 +62,14 @@ export async function GET(req: NextRequest) {
     const programId = searchParams.get("programId");
     const mapelId = searchParams.get("mapelId");
     const bulanKe = searchParams.get("bulanKe");
+    const usbuKeParam = searchParams.get("usbuKe");
 
     const where: Record<string, unknown> = {};
     if (programId) where.programId = programId;
     if (mapelId) where.mapelId = mapelId;
     if (bulanKe) where.bulanKe = Number(bulanKe);
 
-    const rules = await prisma.regulasiSoalUsbu.findMany({
+    const allRules = await prisma.regulasiSoalUsbu.findMany({
       where,
       include: {
         mapel: { select: { id: true, nama_indo: true } },
@@ -76,6 +77,16 @@ export async function GET(req: NextRequest) {
       },
       orderBy: [{ mapelId: "asc" }, { bulanKe: "asc" }, { urutanQism: "asc" }],
     });
+
+    const rules = usbuKeParam
+      ? allRules.filter((r) => {
+          const targetU = Number(usbuKeParam);
+          const allowed = (r.usbuBerlaku || "1,2")
+            .split(",")
+            .map((x) => Number(x.trim()));
+          return allowed.includes(targetU);
+        })
+      : allRules;
 
     return NextResponse.json({ rules });
   } catch (error: unknown) {
@@ -117,10 +128,11 @@ export async function POST(req: NextRequest) {
     }
 
     const bKe = Number(bulanKe) || 1;
+    const effectiveUsbuBerlaku = String(usbuBerlaku || "1,2");
     let qOrder = Number(urutanQism);
     if (!qOrder) {
       const last = await prisma.regulasiSoalUsbu.findFirst({
-        where: { programId, mapelId, bulanKe: bKe },
+        where: { programId, mapelId, bulanKe: bKe, usbuBerlaku: effectiveUsbuBerlaku },
         orderBy: { urutanQism: "desc" },
         select: { urutanQism: true },
       });
@@ -134,7 +146,7 @@ export async function POST(req: NextRequest) {
           mapelId,
           bulanKe: bKe,
           urutanQism: qOrder,
-          usbuBerlaku: String(usbuBerlaku || "1,2"),
+          usbuBerlaku: effectiveUsbuBerlaku,
         },
       },
       update: {
@@ -142,7 +154,7 @@ export async function POST(req: NextRequest) {
         targetJumlah: Number(targetJumlah),
         targetBobot: Number(targetBobot),
         catatan: catatan ? String(catatan).trim() : null,
-        usbuBerlaku: String(usbuBerlaku || "1,2"),
+        usbuBerlaku: effectiveUsbuBerlaku,
       },
       create: {
         programId,
@@ -153,7 +165,7 @@ export async function POST(req: NextRequest) {
         targetJumlah: Number(targetJumlah),
         targetBobot: Number(targetBobot),
         catatan: catatan ? String(catatan).trim() : null,
-        usbuBerlaku: String(usbuBerlaku || "1,2"),
+        usbuBerlaku: effectiveUsbuBerlaku,
       },
     });
 
@@ -178,7 +190,7 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json();
 
-    // Sinkronkan bobot soal-soal yang sudah dicentang di Usbu' 1 / 2 agar sesuai regulasi PDF
+    // Sinkronkan bobot soal-soal yang sudah dicentang di Usbu' 1 / 2 / 3 agar sesuai regulasi
     if (body.action === "sync-bobot") {
       const { programId, mapelId, usbuKe, bulanKe } = body as {
         programId?: string;
@@ -186,17 +198,23 @@ export async function PUT(req: NextRequest) {
         usbuKe?: number;
         bulanKe?: number;
       };
-      if (!programId || !mapelId || (usbuKe !== 1 && usbuKe !== 2)) {
+      if (!programId || !mapelId || (usbuKe !== 1 && usbuKe !== 2 && usbuKe !== 3)) {
         return NextResponse.json(
-          { error: "Sinkron bobot regulasi hanya berlaku untuk Usbu' 1 & 2" },
+          { error: "Sinkron bobot regulasi hanya berlaku untuk Usbu' 1, 2 & 3" },
           { status: 400 },
         );
       }
 
       const bKe = Number(bulanKe) || 1;
-      const rules = await prisma.regulasiSoalUsbu.findMany({
+      const allRules = await prisma.regulasiSoalUsbu.findMany({
         where: { programId, mapelId, bulanKe: bKe },
         orderBy: { urutanQism: "asc" },
+      });
+      const rules = allRules.filter((r) => {
+        const allowed = (r.usbuBerlaku || "1,2")
+          .split(",")
+          .map((x) => Number(x.trim()));
+        return allowed.includes(usbuKe);
       });
 
       // Kelompokkan rules per tipeSoal

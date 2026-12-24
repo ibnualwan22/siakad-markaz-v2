@@ -77,6 +77,7 @@ function RegulasiEditorModal({
   mapelId,
   mapelNama,
   bulanKe,
+  usbuKe,
   onClose,
   onSaved,
 }: {
@@ -84,16 +85,19 @@ function RegulasiEditorModal({
   mapelId: string;
   mapelNama: string;
   bulanKe: number;
+  usbuKe: number;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
 }) {
   const [rules, setRules] = useState<RegulasiRuleWithId[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const targetUsbuBerlaku = usbuKe === 3 ? "3" : "1,2";
+  const usbuScopeLabel = usbuKe === 3 ? "Usbu' 3" : "Usbu' 1 & 2";
 
   // New Qism form
   const [newTipe, setNewTipe] = useState("PG");
-  const [newJumlah, setNewJumlah] = useState(5);
+  const [newJumlah, setNewJumlah] = useState(usbuKe === 3 ? 50 : 5);
   const [newBobot, setNewBobot] = useState(2);
   const [newCatatan, setNewCatatan] = useState("");
   const [adding, setAdding] = useState(false);
@@ -102,7 +106,7 @@ function RegulasiEditorModal({
     setLoading(true);
     try {
       const res = await fetch(
-        `/api/admin/ujian-usbu/regulasi?programId=${programId}&mapelId=${mapelId}&bulanKe=${bulanKe}`,
+        `/api/admin/ujian-usbu/regulasi?programId=${programId}&mapelId=${mapelId}&bulanKe=${bulanKe}&usbuKe=${usbuKe}`,
       );
       const data = await res.json();
       setRules(data.rules || []);
@@ -111,7 +115,7 @@ function RegulasiEditorModal({
     } finally {
       setLoading(false);
     }
-  }, [programId, mapelId, bulanKe]);
+  }, [programId, mapelId, bulanKe, usbuKe]);
 
   useEffect(() => {
     loadRules();
@@ -137,7 +141,7 @@ function RegulasiEditorModal({
           targetJumlah: Number(newJumlah),
           targetBobot: Number(newBobot),
           catatan: newCatatan.trim() || null,
-          usbuBerlaku: "1,2",
+          usbuBerlaku: targetUsbuBerlaku,
         }),
       });
       const json = await res.json();
@@ -199,7 +203,7 @@ function RegulasiEditorModal({
         <div className="px-6 py-4 border-b bg-gray-50 flex justify-between items-center shrink-0">
           <div>
             <h3 className="font-bold text-gray-800 text-base">
-              Edit Panduan Pencetangan (Usbu&apos; 1 &amp; 2) — {mapelNama}
+              Edit Panduan Pencetangan ({usbuScopeLabel}) — {mapelNama}
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
               Total target bobot saat ini:{" "}
@@ -449,14 +453,14 @@ export function RegulasiStickyBar({
 
   if (!programId || !mapelId) return null;
 
-  if (usbuKe !== 1 && usbuKe !== 2) {
+  if (usbuKe !== 1 && usbuKe !== 2 && usbuKe !== 3) {
     return (
       <div className="mb-4 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <div className="flex items-center gap-2">
           <Info size={15} className="text-slate-500 shrink-0" />
           <span>
-            Panduan &amp; penguncian kuota otomatis saat ini aktif untuk{" "}
-            <strong>Usbu&apos; 1 &amp; Usbu&apos; 2</strong> (Usbu&apos; 3 menyusul).
+            Panduan &amp; penguncian kuota otomatis aktif untuk{" "}
+            <strong>Usbu&apos; 1, Usbu&apos; 2 &amp; Usbu&apos; 3</strong>.
           </span>
         </div>
         <button
@@ -683,6 +687,7 @@ export function RegulasiStickyBar({
           mapelId={mapelId}
           mapelNama={mapelNama}
           bulanKe={isAkbarnas ? bulanKe : 1}
+          usbuKe={usbuKe}
           onClose={() => setIsEditorOpen(false)}
           onSaved={onRefreshData}
         />
@@ -803,7 +808,7 @@ export function RegulasiRingkasanView({
                   : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
               }`}
             >
-              Usbu&apos; {u} {u === 3 ? "(Belum Dikunci)" : ""}
+              Usbu&apos; {u}
             </button>
           ))}
 
@@ -954,7 +959,7 @@ export function RegulasiRingkasanView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {hasMismatch && (usbuKe === 1 || usbuKe === 2) && (
+                      {hasMismatch && (usbuKe === 1 || usbuKe === 2 || usbuKe === 3) && (
                         <button
                           type="button"
                           onClick={() => handleSyncMapel(m.mapelId)}
@@ -965,7 +970,7 @@ export function RegulasiRingkasanView({
                           {syncingMapel === m.mapelId ? "Menyinkronkan..." : "Sinkron Bobot"}
                         </button>
                       )}
-                      {(usbuKe === 1 || usbuKe === 2) && (
+                      {(usbuKe === 1 || usbuKe === 2 || usbuKe === 3) && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1152,6 +1157,7 @@ export function RegulasiRingkasanView({
           mapelId={editorTarget.mapelId}
           mapelNama={editorTarget.mapelNama}
           bulanKe={isAkbarnas ? bulanKe : 1}
+          usbuKe={usbuKe}
           onClose={() => setEditorTarget(null)}
           onSaved={fetchRingkasan}
         />

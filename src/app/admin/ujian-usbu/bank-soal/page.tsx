@@ -395,12 +395,47 @@ export default function BankSoalPage() {
       setActiveDufahName(metaData?.activeDufah || null);
       setProgramList(progData);
 
+      const urlParams =
+        typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      const paramProgramId = urlParams?.get("programId") || "";
+      const paramMapelId = urlParams?.get("mapelId") || "";
+      const paramUsbuKe = urlParams?.get("usbuKe") || "";
+
+      if (paramUsbuKe === "1" || paramUsbuKe === "2" || paramUsbuKe === "3") {
+        setActiveUsbuTab(paramUsbuKe);
+        setSelectedUsbu(paramUsbuKe);
+      }
+
       const initialPrograms =
         progSet.size > 0
           ? progData.filter((p: { id: string }) => progSet.has(p.id))
           : progData;
 
-      if (initialPrograms.length > 0) {
+      const requestedProg = paramProgramId
+        ? progData.find((p: { id: string }) => p.id === paramProgramId)
+        : null;
+
+      if (requestedProg) {
+        if (progSet.size > 0 && !progSet.has(requestedProg.id)) {
+          setShowAllMapels(true);
+        }
+        setSelectedProgram(requestedProg.id);
+        const rawMapels = requestedProg.programMapels || [];
+        const hasRequestedMapel =
+          paramMapelId && rawMapels.some((m: { mapelId: string }) => m.mapelId === paramMapelId);
+        if (hasRequestedMapel) {
+          if (keySet.size > 0 && !keySet.has(`${requestedProg.id}|${paramMapelId}`)) {
+            setShowAllMapels(true);
+          }
+          setSelectedMapel(paramMapelId);
+        } else {
+          const allowedMapels =
+            keySet.size > 0
+              ? rawMapels.filter((m: { mapelId: string }) => keySet.has(`${requestedProg.id}|${m.mapelId}`))
+              : rawMapels;
+          if (allowedMapels.length > 0) setSelectedMapel(allowedMapels[0].mapelId);
+        }
+      } else if (initialPrograms.length > 0) {
         const firstProg = initialPrograms[0];
         setSelectedProgram(firstProg.id);
         const rawMapels = firstProg.programMapels || [];

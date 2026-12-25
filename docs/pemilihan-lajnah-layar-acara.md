@@ -41,3 +41,14 @@ Kebijakan pemenang yang sudah ada—suara tertinggi, nomor urut terkecil bila se
 ## Asumsi dan batasan
 
 Proyektor dijalankan dari browser modern oleh panitia yang sudah login. Pengambilan data memakai pola pembaruan tiga detik aplikasi; tidak diasumsikan jumlah peserta atau persentase partisipasi tanpa data pemilih berhak. Komponen 3D dipisahkan dari logika pemilihan supaya tim aplikasi dapat merawatnya. Uji visual memakai data demonstrasi terisolasi; pengujian tidak mengubah data pemilihan nyata.
+
+## Demo kotak suara per paslon
+
+Halaman `/pemilihan-lajnah/demo-kotak` (izin `lajnah_manage`) mencoba arah baru atas permintaan pengguna. Layar acara asli belum berubah dan masih menampilkan perolehan langsung.
+
+- Setiap paslon mempunyai kotak bergaya kotak suara pemilu dengan foto paslon. Setiap suara langsung mengirim surat ke kotak paslonnya, tanpa angka. Pengguna memilih alur ini dengan sadar karena pemilihannya singkat (sekitar 5 menit) dan masa jabatannya sebulan.
+- Isi jendela kotak cepat tampak penuh sehingga hanya memberi kesan ramai atau sepi.
+- Setelah waktu habis: kotak disegel, jumlah suara disebut, lalu hasil dibuka dari peringkat terbawah sampai pasangan terpilih.
+- Suara di demo dibuat di browser dan tidak pernah ditulis ke database. Dari sesi yang ada, demo hanya membaca nama dan foto paslon.
+
+Saat diterapkan ke pemilihan asli, server perlu berhenti mengirim angka per paslon ke HP santri dan halaman admin selama pemilihan, dan menahan hasil sampai pengumuman di layar selesai. Langkah berikutnya yang diminta: karakter bernama pemilih yang mengantre ke kotak.

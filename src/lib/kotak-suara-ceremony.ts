@@ -23,6 +23,15 @@ export type Tahap =
   | { langkah: "segel" | "total" | "tegang" | "jelangJuara" | "juara" | "kedua" | "selesai" | "kosong"; t: number }
   | { langkah: "peringkat"; peringkat: number; t: number };
 
+/** Lama seluruh pengumuman sampai semua angka terbuka. */
+export function durasiPengumuman(jumlahPaslon: number, totalSuara: number): number {
+  if (jumlahPaslon === 0 || totalSuara === 0) return DURASI.segel;
+  return DURASI.segel + DURASI.total + DURASI.tegang
+    + Math.max(0, jumlahPaslon - 2) * DURASI.peringkat
+    + DURASI.jelangJuara + DURASI.juara
+    + (jumlahPaslon > 1 ? DURASI.kedua : 0);
+}
+
 /** Kebijakan yang sama dengan server: suara terbanyak, seri memakai nomor urut terkecil. */
 export function urutkanHasil<T extends HasilPaslon>(paslon: T[]): T[] {
   return [...paslon].sort((a, b) => b.suara - a.suara || a.nomorUrut - b.nomorUrut);

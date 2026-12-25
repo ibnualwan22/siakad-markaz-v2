@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSantriSession } from "@/lib/santri-auth";
-import { tutupPemilihanKedaluwarsa } from "@/lib/pemilihan-lajnah";
+import { hasilRahasia, tutupPemilihanKedaluwarsa, waktuHasilTerbuka } from "@/lib/pemilihan-lajnah";
 
 export const dynamic = "force-dynamic";
 
@@ -63,13 +63,19 @@ export async function GET(req: Request) {
     const countMap = new Map(counts.map((c) => [c.paslonId, c._count._all]));
     const totalSuara = counts.reduce((s, c) => s + c._count._all, 0);
 
+    // Angka ditahan di server, bukan sekadar disembunyikan di tampilan HP.
+    const now = new Date();
+    const hasilTerbukaAt = waktuHasilTerbuka(sesi, sesi.paslonList.length, totalSuara);
+    const rahasia = hasilRahasia(sesi.status, hasilTerbukaAt, now);
+
     const myVote = await prisma.suaraLajnah.findUnique({
       where: { sesiId_santriId: { sesiId: sesi.id, santriId: santri.id } },
       select: { paslonId: true },
     });
 
     return NextResponse.json({
-      serverNow: new Date().toISOString(),
+      serverNow: now.toISOString(),
+      hasilTerbukaAt,
       sesi: {
         id: sesi.id,
         judul: sesi.judul,
@@ -86,9 +92,9 @@ export async function GET(req: Request) {
         visiMisi: p.visiMisi,
         santri1: p.santri1,
         santri2: p.santri2,
-        suara: countMap.get(p.id) || 0,
+        suara: rahasia ? null : countMap.get(p.id) || 0,
       })),
-      totalSuara,
+      totalSuara: rahasia ? null : totalSuara,
       sudahMemilih: !!myVote,
       pilihanSaya: myVote?.paslonId || null,
       bolehMemilih: sesi.status === "BUKA" && santri.isAktif,

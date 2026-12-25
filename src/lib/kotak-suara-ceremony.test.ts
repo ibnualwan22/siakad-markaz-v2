@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DURASI, JEDA_ANGKA, angkaTerbuka, buatSuaraSimulasi, tahapPengumuman, urutkanHasil } from "./kotak-suara-ceremony";
-import { polaDetik } from "./kotak-suara-bunyi";
+import { DURASI, JEDA_ANGKA, angkaTerbuka, buatSuaraSimulasi, durasiPengumuman, tahapPengumuman, urutkanHasil } from "./kotak-suara-ceremony";
+import { polaDetik } from "../components/pemilihan/kotak-suara-bunyi";
 
 const prolog = DURASI.segel + DURASI.total + DURASI.tegang;
 
@@ -25,6 +25,15 @@ test("dua paslon langsung ke juara 1, dan paslon tunggal tidak punya juara 2", (
   assert.equal(tahapPengumuman(prolog, 2, 10).langkah, "jelangJuara");
   assert.equal(tahapPengumuman(prolog + DURASI.jelangJuara + DURASI.juara, 2, 10).langkah, "kedua");
   assert.equal(tahapPengumuman(prolog + DURASI.jelangJuara + DURASI.juara, 1, 10).langkah, "selesai");
+});
+
+test("durasi pengumuman tepat berakhir saat semua angka terbuka", () => {
+  for (const jumlah of [1, 2, 3, 6]) {
+    const lama = durasiPengumuman(jumlah, 10);
+    assert.notEqual(tahapPengumuman(lama - 1, jumlah, 10).langkah, "selesai");
+    assert.equal(tahapPengumuman(lama, jumlah, 10).langkah, "selesai");
+  }
+  assert.equal(tahapPengumuman(durasiPengumuman(3, 0), 3, 0).langkah, "kosong");
 });
 
 test("angka tetap rahasia sampai gilirannya", () => {

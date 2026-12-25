@@ -2,7 +2,7 @@
 
 export type Bunyi = {
   /** Harus dipanggil dari klik pengguna; browser menolak audio tanpa itu. */
-  siapkan: () => void;
+  siapkan: () => Promise<boolean>;
   detik: (sisa: number) => void;
   habis: () => void;
   aturSuara: (nyala: boolean) => void;
@@ -77,15 +77,17 @@ export function buatBunyi(): Bunyi {
     bunyi(ctx, saluran);
   };
   return {
-    siapkan() {
+    async siapkan() {
       try {
         if (!ctx) {
           ctx = new AudioContext();
           saluran = buatSaluran(ctx);
+          saluran.gain.value = nyala ? 1 : 0;
         }
-        void ctx.resume().catch(() => {});
+        await ctx.resume();
+        return ctx.state === "running";
       } catch {
-        ctx = null; // Tanpa Web Audio, hitung mundur tetap tampil di layar.
+        return false; // Tanpa Web Audio, hitung mundur tetap tampil di layar.
       }
     },
     detik: (sisa) => mainkan((c, k) => bunyikanDetik(c, k, sisa)),

@@ -1,55 +1,51 @@
 # Layar acara pemilihan lajnah
 
+Layar proyektor untuk pemilihan rois lajnah di `/pemilihan-lajnah/[id]/layar`. Pemilihan OSIM masih memakai tampilan lama (`election-display-osim.tsx`) dan tidak mengikuti dokumen ini.
+
 ## Keputusan bersama
 
-- Animasi Three.js ditampilkan di halaman khusus proyektor, terpisah dari formulir memilih di HP.
-- Satu sesi bersama untuk pemilihan rois/roisah lajnah, memakai pasangan calon yang sudah didaftarkan admin.
-- Perolehan setiap pasangan calon tetap terlihat langsung selama pemilihan.
-- Admin membuka dan menutup sesi; batas waktu yang diatur juga mengakhiri penerimaan suara.
-- Identitas pemilih tidak ditampilkan pada layar acara. Akses layar memakai login dan izin pengelolaan lajnah yang sudah ada.
+- Setiap paslon mempunyai kotak bergaya kotak suara pemilu dengan foto dari halaman admin. Setiap suara mengirim surat ke kotak paslon yang dipilih, tanpa angka.
+- Perolehan tiap paslon dirahasiakan selama pemilihan dan baru dibuka saat pengumuman. Pengguna sadar bahwa surat yang masuk bisa dihitung penonton yang teliti; ini diterima karena pemilihannya sekitar 5 menit dan masa jabatannya sebulan.
+- Admin membuka dan menutup sesi. Batas waktu, bila dipilih, menutup kotak dengan sendirinya.
+- Identitas pemilih tidak ditampilkan. Layar memakai login dan izin `lajnah_manage`.
+- Suara tertinggi menang; bila seri, nomor urut terkecil. Seluruh paslon menjadi anggota lajnah saat sesi ditutup.
 
-## Arah tampilan
+## Alur
 
-Kotak suara 3D menjadi pusat perhatian di panggung berwarna teal. Panel hasil memakai permukaan terang, nama calon besar, angka tabular, dan urutan nomor pasangan yang tetap. Warna mengikuti warna utama aplikasi (#006666), dengan putih gading dan aksen emas terbatas. Pilihan ini meneruskan konsep kotak suara yang sudah dibahas; alternatif pohon dan panggung tirai tidak dipakai karena kotak suara lebih langsung menjelaskan kegiatan memilih.
+1. **Menunggu.** Kotak tersegel. Tombol "Siapkan layar dan suara" mengaktifkan layar penuh dan bunyi sekaligus, karena browser hanya mengizinkan keduanya setelah ada klik.
+2. **Hitungan 5-4-3-2-1.** Dimulai saat admin menekan Buka. `dibukaAt` diisi waktu selesainya hitungan (`JEDA_MULAI_MS`), sehingga layar dan HP menghitung dari jam server yang sama dan server menolak suara sebelum waktunya. Lama memilih dihitung sejak hitungan selesai.
+3. **Memilih.** Surat masuk ke kotak. Isi jendela kotak cepat tampak penuh sehingga hanya memberi kesan ramai atau sepi. Sepuluh detik terakhir memakai bunyi peringatan yang makin rapat dan ditutup bunyi panjang.
+4. **Pengumuman.** Kotak disegel, jumlah suara disebut, lalu hasil dibuka dari peringkat terbawah sampai peringkat 3. Peringkat 1 diumumkan sebelum peringkat 2 supaya juaranya tidak tertebak lebih dulu. Angka peringkat 2 menyusul dengan lampu tambahan sebentar, sementara lampu utama tetap di juara.
 
-Sebelum pembukaan, panggung hijau memenuhi layar dengan kotak tertutup, cahaya lembut, dan pesan menunggu panitia. Saat admin membuka sesi, penutup kotak bergeser dengan sapuan cahaya; setelah 2,8 detik panggung mengecil ke samping perolehan suara. Selama pemilihan, tambahan suara nyata memicu surat suara netral masuk ke kotak; pembaruan pertama tidak memutar ulang semua suara lama. Lonjakan suara digabung agar gerakan tidak menumpuk.
+Penutupan oleh admin langsung masuk ke pengumuman tanpa hitungan. Tanpa satu pun suara, layar menyatakan tidak ada pasangan yang bisa diumumkan. Layar yang dibuka di tengah pemilihan menampilkan isi kotak tanpa memutar ulang surat lama; layar yang dibuka setelah selesai langsung menampilkan hasil dan menyediakan "Putar ulang pengumuman".
 
-Penutupan mempunyai dua alur yang disepakati:
+## Menahan hasil
 
-- **Admin menutup:** server langsung menghentikan penerimaan suara dan menetapkan hasil. Setelah layar menerima status penutupan, panggung membesar dan menampilkan hitungan **5–4–3–2–1**, disertai teks “Pemilihan telah ditutup”. Lima detik ini hanya pengantar pengumuman, bukan perpanjangan waktu memilih. Pembaruan data berikutnya tidak mengulang hitungan.
-- **Waktu habis:** panggung membesar dan menampilkan hitungan pada lima detik terakhir berdasarkan jam server. Saat nol, kotak menutup. Layar menunggu konfirmasi hasil server sebelum mengumumkan pasangan terpilih, termasuk bila koneksi terputus. Tidak ada hitungan lima detik kedua.
+Angka ditahan di server, bukan sekadar disembunyikan di tampilan. `waktuHasilTerbuka` menghitung akhir pengumuman dari `ditutupAt` dan durasi di `kotak-suara-ceremony.ts`; tidak ada kolom basis data baru. Sebelum waktu itu:
 
-Pada pengumuman, kotak meredup dan mengecil, foto paslon serta nama pasangan muncul dengan aksen emas dan konfeti singkat. Bila foto tidak tersedia atau gagal dimuat, nomor pasangan menggantikannya. Hasil tetap tampil sampai panitia memilih “Lihat rekap suara”; pengumuman dapat ditampilkan kembali. Membuka ulang halaman sesi yang sudah ditutup langsung menampilkan hasil tanpa mengulang hitungan atau konfeti. Mode pengurangan gerakan mempertahankan informasi dan hitungan tanpa gerakan dekoratif.
+- HP santri menerima `null` untuk total dan perolehan, baik dari API maupun SSE. Suara baru juga tidak memicu kiriman SSE ke santri.
+- Halaman admin menerima total suara, tetapi perolehan per paslon `null`. Jawaban penutupan tidak menyebut pemenang.
+- Hanya layar acara (`?untuk=layar` dan SSE admin) yang menerima perolehan, karena harus mengirim surat ke kotak yang benar. Panitia dengan izin `lajnah_manage` secara teknis masih bisa membacanya.
 
-## Kontrak desain dan perilaku
+Mengubah durasi tahap di `kotak-suara-ceremony.ts` otomatis menggeser waktu hasil terbuka di HP dan admin.
 
-- Hierarki: judul dan status acara → kotak suara dan hasil paslon → waktu tersisa dan total suara.
-- Layar 16:9 mendapat dua kolom; layar sempit menumpuk bagian tanpa memotong nama atau kontrol.
-- Daftar paslon panjang dibagi dalam halaman yang dapat berganti; angka perolehan selalu berasal dari server.
-- Tombol layar penuh, pengurangan gerakan, dan kembali ke admin tersedia tanpa menutupi informasi utama.
-- Panggung otomatis memenuhi area halaman selama seremoni. Layar penuh browser tetap diaktifkan melalui tombol layar penuh agar sesuai izin browser.
-- Loading, sesi tidak ditemukan, izin habis, koneksi terputus, DRAFT, BUKA, menunggu konfirmasi penutupan, dan TUTUP mempunyai tampilan jelas.
-- Jika WebGL tidak tersedia, ilustrasi statis menggantikan objek 3D; status dan hasil tetap berfungsi.
-- Animasi dibatasi resolusinya dan dihentikan ketika tab tersembunyi. Tidak ada audio otomatis atau model/aset 3D eksternal.
+## Berkas
+
+- `src/lib/kotak-suara-ceremony.ts`: urutan dan durasi pengumuman, dipakai layar dan server.
+- `src/components/pemilihan/kotak-suara-panggung.tsx`: tampilan panggung, dipakai layar asli dan demo.
+- `src/components/pemilihan/kotak-suara-scene.ts`: adegan Three.js. Tanpa WebGL, kartu nama menggantikannya dan alur tetap jalan.
+- `src/components/pemilihan/kotak-suara-bunyi.ts`: bunyi hitung mundur, dibuat di browser tanpa berkas audio.
+- `src/components/pemilihan/kotak-suara-layar.tsx`: data asli untuk layar acara.
+- `src/lib/pemilihan-lajnah.ts` dan `pemilihan-lajnah-hub.ts`: aturan waktu, penahanan hasil, dan SSE.
+
+Demo ada di `/pemilihan-lajnah/demo-kotak`. Suaranya dibuat di browser dan tidak pernah ditulis ke database; dari sesi yang ada, demo hanya membaca nama dan foto paslon. `/pemilihan-lajnah/demo` masih menampilkan desain layar sebelumnya.
 
 ## Waktu dan konsistensi
 
-Jam tampilan diselaraskan terhadap waktu server. Input tanggal admin dikirim sebagai ISO berzona. Penutupan manual dan karena deadline memakai satu logika server yang sama; pencatatan suara dan penutupan diserialkan per sesi untuk mencegah suara terlambat mengubah hasil akhir. Penutupan otomatis dipersistenkan pada permintaan berikutnya; penerimaan suara tetap menolak deadline yang telah lewat. Layar mengambil data setiap tiga detik, lebih sering mendekati batas waktu, dan langsung memperbarui setelah menerima pemberitahuan admin dari tab lain pada browser yang sama. Pemberitahuan tersebut hanya memicu pengambilan data resmi, tidak membawa hasil pemilihan. Tidak ditambahkan scheduler atau migrasi basis data.
+Jam tampilan diselaraskan terhadap waktu server. Pencatatan suara dan penutupan diserialkan per sesi untuk mencegah suara terlambat mengubah hasil akhir. Penutupan otomatis dipersistenkan pada permintaan berikutnya; penerimaan suara tetap menolak batas waktu yang telah lewat. Layar mengambil data setiap tiga detik dan dua kali per detik mendekati batas waktu, di samping SSE. Bila waktu habis saat koneksi terputus, layar berhenti di "Waktu habis" sampai server memastikan hasilnya.
 
-Kebijakan pemenang yang sudah ada—suara tertinggi, nomor urut terkecil bila seri, dan pasangan pemenang menjadi anggota lajnah—dipertahankan. Aturan gender, hak memilih, dan struktur pasangan tidak diubah oleh penambahan layar acara.
+HP yang belum menampilkan sesi terbuka memeriksa tiap 5 detik selama halamannya terlihat, supaya sebagian besar sempat melihat hitungan pembukaan.
 
-## Asumsi dan batasan
+## Belum dikerjakan
 
-Proyektor dijalankan dari browser modern oleh panitia yang sudah login. Pengambilan data memakai pola pembaruan tiga detik aplikasi; tidak diasumsikan jumlah peserta atau persentase partisipasi tanpa data pemilih berhak. Komponen 3D dipisahkan dari logika pemilihan supaya tim aplikasi dapat merawatnya. Uji visual memakai data demonstrasi terisolasi; pengujian tidak mengubah data pemilihan nyata.
-
-## Demo kotak suara per paslon
-
-Halaman `/pemilihan-lajnah/demo-kotak` (izin `lajnah_manage`) mencoba arah baru atas permintaan pengguna. Layar acara asli belum berubah dan masih menampilkan perolehan langsung.
-
-- Setiap paslon mempunyai kotak bergaya kotak suara pemilu dengan foto paslon. Setiap suara langsung mengirim surat ke kotak paslonnya, tanpa angka. Pengguna memilih alur ini dengan sadar karena pemilihannya singkat (sekitar 5 menit) dan masa jabatannya sebulan.
-- Isi jendela kotak cepat tampak penuh sehingga hanya memberi kesan ramai atau sepi.
-- Sepuluh detik terakhir memakai bunyi peringatan yang makin rapat dan ditutup bunyi panjang. Bunyi dibuat di browser, dapat dimatikan, dan baru aktif setelah ada klik karena aturan browser. Di layar acara asli perlu tombol untuk mengaktifkannya.
-- Setelah waktu habis: kotak disegel, jumlah suara disebut, lalu hasil dibuka dari peringkat terbawah sampai peringkat 3. Peringkat 1 diumumkan sebelum peringkat 2 supaya juaranya tidak tertebak lebih dulu. Angka peringkat 2 menyusul dengan lampu tambahan sebentar, sementara lampu utama tetap di juara.
-- Suara di demo dibuat di browser dan tidak pernah ditulis ke database. Dari sesi yang ada, demo hanya membaca nama dan foto paslon.
-
-Saat diterapkan ke pemilihan asli, server perlu berhenti mengirim angka per paslon ke HP santri dan halaman admin selama pemilihan, dan menahan hasil sampai pengumuman di layar selesai. Langkah berikutnya yang diminta: karakter bernama pemilih yang mengantre ke kotak.
+Karakter bernama pemilih yang mengantre ke kotak.

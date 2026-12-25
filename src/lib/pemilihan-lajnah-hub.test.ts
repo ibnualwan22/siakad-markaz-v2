@@ -5,6 +5,7 @@ import {
   __resetHubUntukTes,
   buatStreamSSE,
   jadwalkanBroadcast,
+  type Penonton,
 } from "./pemilihan-lajnah-hub";
 
 // Pengujian debounce broadcast tanpa database: pembaca DB diganti stub.
@@ -60,6 +61,7 @@ function pasangStub() {
       ditutupAt: null,
       totalSuara: total,
       suara: { ...suara },
+      hasilTerbukaAt: null,
       serverNow: new Date().toISOString(),
     };
   });
@@ -70,9 +72,9 @@ function pasangStub() {
   };
 }
 
-function bukaStream() {
+function bukaStream(untuk: Penonton = "layar") {
   const ac = new AbortController();
-  const res = buatStreamSSE("sesi-uji", new Request("http://localhost/stream", { signal: ac.signal }));
+  const res = buatStreamSSE("sesi-uji", new Request("http://localhost/stream", { signal: ac.signal }), untuk);
   assert.ok(res.body);
   return { reader: res.body.getReader(), tutup: () => ac.abort() };
 }
@@ -118,10 +120,50 @@ test("tanpa klien yang menonton, broadcast terjadwal tidak menyentuh database", 
   let panggilan = 0;
   __aturBacaHasilUntukTes(async () => {
     panggilan++;
-    return { status: "BUKA", rencanaTutupAt: null, ditutupAt: null, totalSuara: 0, suara: {}, serverNow: new Date().toISOString() };
+    return { status: "BUKA", rencanaTutupAt: null, ditutupAt: null, totalSuara: 0, suara: {}, hasilTerbukaAt: null, serverNow: new Date().toISOString() };
   });
   jadwalkanBroadcast("sesi-tanpa-klien");
   await new Promise((selesai) => setTimeout(selesai, 700));
   assert.equal(panggilan, 0);
+  __resetHubUntukTes();
+});
+
+test("santri tidak menerima angka maupun sinyal suara baru sampai hasil diumumkan", async () => {
+  __resetHubUntukTes();
+  let status = "BUKA";
+  let hasilTerbukaAt: string | null = null;
+  let p1 = 2;
+  __aturBacaHasilUntukTes(async () => ({
+    status, rencanaTutupAt: null, ditutupAt: null, totalSuara: p1, suara: { p1 }, hasilTerbukaAt,
+    serverNow: new Date().toISOString(),
+  }));
+  const layar = bukaStream("layar");
+  const santri = bukaStream("santri");
+  const isi = async (reader: ReadableStreamDefaultReader<Uint8Array>, tunggu?: number) => {
+    const frame = await bacaData(reader, tunggu);
+    return frame && JSON.parse(frame.replace(/^data:/, ""));
+  };
+  assert.deepEqual((await isi(layar.reader)).suara, { p1: 2 });
+  const awal = await isi(santri.reader);
+  assert.equal(awal.suara, null);
+  assert.equal(awal.totalSuara, null);
+
+  p1 = 3;
+  jadwalkanBroadcast("sesi-uji");
+  assert.deepEqual((await isi(layar.reader)).suara, { p1: 3 });
+
+  // Penutupan memberi tahu santri, tetapi angkanya masih ditahan.
+  status = "TUTUP";
+  hasilTerbukaAt = new Date(Date.now() + 1_200).toISOString();
+  jadwalkanBroadcast("sesi-uji");
+  const ditutup = await isi(santri.reader);
+  assert.equal(ditutup.status, "TUTUP");
+  assert.equal(ditutup.suara, null);
+
+  const dibuka = await isi(santri.reader, 4_000);
+  assert.deepEqual(dibuka.suara, { p1: 3 });
+  assert.ok(Date.now() >= Date.parse(hasilTerbukaAt));
+  layar.tutup();
+  santri.tutup();
   __resetHubUntukTes();
 });

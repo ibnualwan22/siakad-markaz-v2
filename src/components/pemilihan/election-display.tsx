@@ -110,7 +110,7 @@ export default function ElectionDisplay({ sessionId, feed }: { sessionId?: strin
       const timeout = setTimeout(() => controller.abort(), 10_000);
       const requestedAt = Date.now();
       try {
-        const response = await fetch(`/api/admin/pemilihan-lajnah/${encodeURIComponent(sessionId ?? "")}`, {
+        const response = await fetch(`/api/admin/pemilihan-lajnah/${encodeURIComponent(sessionId ?? "")}?untuk=layar`, {
           cache: "no-store",
           signal: controller.signal,
         });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Loader2, Timer, Users, CheckCircle2, Trophy, ChevronDown, Sparkles } from "lucide-react";
+import { Loader2, Lock, Timer, Users, CheckCircle2, Trophy, ChevronDown, Sparkles } from "lucide-react";
 import toast from "react-hot-toast";
 
 type Paslon = {
@@ -11,20 +11,23 @@ type Paslon = {
   visiMisi: string | null;
   santri1: { id: string; nama: string };
   santri2: { id: string; nama: string };
-  suara: number;
+  /** null selama perolehan masih dirahasiakan server. */
+  suara: number | null;
 };
 
 type Sesi = {
   id: string;
   judul: string;
   status: "DRAFT" | "BUKA" | "TUTUP";
+  /** Saat suara mulai diterima, setelah hitungan pembukaan. */
+  dibukaAt: string | null;
   rencanaTutupAt: string | null;
 };
 
 type DataPemilihan = {
   sesi: Sesi | null;
   paslon?: Paslon[];
-  totalSuara?: number;
+  totalSuara?: number | null;
   sudahMemilih?: boolean;
   pilihanSaya?: string | null;
   bolehMemilih?: boolean;
@@ -35,8 +38,8 @@ type DataPemilihan = {
 type UpdatePemilihan = {
   status?: Sesi["status"];
   rencanaTutupAt?: string | null;
-  totalSuara?: number;
-  suara?: Record<string, number>;
+  totalSuara?: number | null;
+  suara?: Record<string, number> | null;
   serverNow?: string;
 };
 
@@ -140,17 +143,19 @@ function CountUp({ value }: { value: number }) {
 }
 
 // ---------- countdown ----------
-function useCountdown(iso: string | null, serverOffset: number) {
+function useJamServer(serverOffset: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const iv = setInterval(() => setNow(Date.now()), 1000);
+    const iv = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(iv);
   }, []);
-  return iso ? Math.max(0, new Date(iso).getTime() - now - serverOffset) : null;
+  return now + serverOffset;
 }
 
+const sisaMenuju = (iso: string | null, jam: number) => (iso ? Math.max(0, Date.parse(iso) - jam) : null);
+
 function formatSisa(ms: number) {
-  const s = Math.floor(ms / 1000);
+  const s = Math.ceil(ms / 1000);
   const j = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const d = s % 60;
@@ -162,7 +167,7 @@ export function PemilihanLajnahClient() {
   const [loading, setLoading] = useState(true);
   const [sesi, setSesi] = useState<Sesi | null>(null);
   const [paslon, setPaslon] = useState<Paslon[]>([]);
-  const [totalSuara, setTotalSuara] = useState(0);
+  const [totalSuara, setTotalSuara] = useState<number | null>(null);
   const [sudahMemilih, setSudahMemilih] = useState(false);
   const [pilihanSaya, setPilihanSaya] = useState<string | null>(null);
   const [bolehMemilih, setBolehMemilih] = useState(false);
@@ -201,14 +206,14 @@ export function PemilihanLajnahClient() {
           setSesi(j.sesi);
           statusRef.current = j.sesi.status;
           setPaslon(j.paslon || []);
-          setTotalSuara(j.totalSuara || 0);
+          setTotalSuara(j.totalSuara ?? null);
           setSudahMemilih(!!j.sudahMemilih);
           setPilihanSaya(j.pilihanSaya || null);
           setBolehMemilih(!!j.bolehMemilih);
         } else {
           setSesi(null);
           setPaslon([]);
-          setTotalSuara(0);
+          setTotalSuara(null);
           setSudahMemilih(false);
           setPilihanSaya(null);
           setBolehMemilih(false);
@@ -234,10 +239,18 @@ export function PemilihanLajnahClient() {
     }
   }, []);
 
-  // Polling longgar (30 dtk) sebagai jaring pengaman SSE; juga menemukan sesi baru.
+  // Polling longgar (30 dtk) sebagai jaring pengaman SSE. Selama belum ada sesi
+  // yang dibuka, diperiksa tiap 5 dtk agar hitungan pembukaan sempat terlihat.
   useEffect(() => {
     void muat(false);
-    const interval = setInterval(() => { void muat(); }, 30000); // fallback longgar: SSE yang utama
+    let sejakMuat = 0;
+    const interval = setInterval(() => {
+      sejakMuat += 5000;
+      const menunggu = statusRef.current !== "BUKA" && document.visibilityState === "visible";
+      if (!menunggu && sejakMuat < 30000) return;
+      sejakMuat = 0;
+      void muat();
+    }, 5000);
     const onVisible = () => {
       if (document.visibilityState === "visible") void muat();
     };
@@ -258,8 +271,10 @@ export function PemilihanLajnahClient() {
       try {
         if (sesiRef.current !== sesiId) return;
         const d: UpdatePemilihan = JSON.parse(ev.data);
-        if (typeof d.totalSuara === "number") setTotalSuara(d.totalSuara);
-        setPaslon((prev) => prev.map((p) => ({ ...p, suara: d.suara?.[p.id] ?? p.suara })));
+        if (d.totalSuara !== undefined) setTotalSuara(d.totalSuara);
+        if (d.suara !== undefined) {
+          setPaslon((prev) => prev.map((p) => ({ ...p, suara: d.suara ? d.suara[p.id] ?? 0 : null })));
+        }
         if (d.serverNow && Number.isFinite(Date.parse(d.serverNow))) {
           setServerOffset(Date.parse(d.serverNow) - Date.now());
         }
@@ -279,10 +294,14 @@ export function PemilihanLajnahClient() {
     return () => es.close();
   }, [sesi?.id, muat]);
 
-  const sisa = useCountdown(sesi?.status === "BUKA" ? sesi.rencanaTutupAt : null, serverOffset);
+  const jamServer = useJamServer(serverOffset);
+  const dibuka = sesi?.status === "BUKA";
+  const sisa = sisaMenuju(dibuka ? sesi.rencanaTutupAt : null, jamServer);
+  const menujuMulai = sisaMenuju(dibuka ? sesi.dibukaAt : null, jamServer) ?? 0;
+  const bersiap = menujuMulai > 0;
   const waktuHabis = sisa === 0;
-  const dapatMemilih = sesi?.status === "BUKA" && !waktuHabis && bolehMemilih && !sudahMemilih;
-  const mendesak = sisa != null && sisa < 10 * 60 * 1000;
+  const dapatMemilih = dibuka && !bersiap && !waktuHabis && bolehMemilih && !sudahMemilih;
+  const mendesak = sisa != null && sisa < 60 * 1000;
 
   const vote = async () => {
     if (!confirm || !sesi || voting) return;
@@ -333,9 +352,11 @@ export function PemilihanLajnahClient() {
     );
   }
 
-  const maxSuara = Math.max(1, ...paslon.map((p) => p.suara));
-  const pemenang = sesi.status === "TUTUP" && paslon.length > 0
-    ? [...paslon].sort((a, b) => b.suara - a.suara || a.nomorUrut - b.nomorUrut)[0]
+  // Server mengirim null sampai pengumuman di layar acara selesai.
+  const hasilTerbuka = sesi.status === "TUTUP" && totalSuara !== null;
+  const maxSuara = Math.max(1, ...paslon.map((p) => p.suara ?? 0));
+  const pemenang = hasilTerbuka && totalSuara > 0
+    ? [...paslon].sort((a, b) => (b.suara ?? 0) - (a.suara ?? 0) || a.nomorUrut - b.nomorUrut)[0]
     : null;
 
   return (
@@ -348,18 +369,38 @@ export function PemilihanLajnahClient() {
           <h1 className="text-xl font-bold mt-1">{sesi.judul}</h1>
           <div className="flex items-center justify-center gap-3 mt-2 text-sm">
             <span className={`px-3 py-1 rounded-full text-xs font-bold ${sesi.status === "BUKA" && !waktuHabis ? "bg-emerald-100 text-emerald-800" : "bg-gray-200 text-gray-700"}`}>
-              {waktuHabis ? "WAKTU HABIS" : sesi.status === "BUKA" ? "SEDANG DIBUKA" : "DITUTUP"}
+              {waktuHabis ? "WAKTU HABIS" : bersiap ? "SEGERA DIMULAI" : sesi.status === "BUKA" ? "SEDANG DIBUKA" : "DITUTUP"}
             </span>
-            <span key={totalSuara} className="inline-flex items-center gap-1 text-gray-600 animate-pulse">
-              <Users className="w-4 h-4" /> <CountUp value={totalSuara} /> suara
-            </span>
+            {hasilTerbuka && (
+              <span className="inline-flex items-center gap-1 text-gray-600">
+                <Users className="w-4 h-4" /> <CountUp value={totalSuara} /> suara
+              </span>
+            )}
           </div>
-          {sesi.status === "BUKA" && sisa != null && (
+          {dibuka && !bersiap && !waktuHabis && sisa != null && (
             <div className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold ${mendesak ? "bg-red-100 text-red-700 animate-pulse" : "bg-amber-50 text-amber-800"}`}>
               <Timer className="w-4 h-4" /> {formatSisa(sisa)}
             </div>
           )}
         </div>
+
+        {/* Hitungan pembukaan, bersamaan dengan layar acara */}
+        {bersiap && (
+          <div role="status" className="mb-4 rounded-2xl bg-emerald-800 p-5 text-center text-white shadow-lg">
+            <p className="text-sm font-semibold">Pemilihan dimulai dalam</p>
+            <p className="text-6xl font-extrabold tabular-nums leading-tight">{Math.min(5, Math.ceil(menujuMulai / 1000))}</p>
+            <p className="text-sm text-emerald-100">Siapkan pilihanmu.</p>
+          </div>
+        )}
+
+        {/* Suara sudah berhenti, hasil belum diumumkan */}
+        {(waktuHabis || (sesi.status === "TUTUP" && !hasilTerbuka)) && (
+          <div role="status" className="mb-4 rounded-2xl bg-emerald-800 p-5 text-center text-white shadow-lg">
+            <Lock className="w-8 h-8 mx-auto" />
+            <p className="mt-2 font-bold">Kotak suara sudah disegel</p>
+            <p className="text-sm text-emerald-100">Hasilnya sedang diumumkan di layar acara.</p>
+          </div>
+        )}
 
         {/* Banner pemenang */}
         {pemenang && (
@@ -382,7 +423,7 @@ export function PemilihanLajnahClient() {
         {/* Kartu paslon */}
         <div className="grid gap-3">
           {paslon.map((p) => {
-            const persen = Math.round((p.suara / maxSuara) * 100);
+            const persen = Math.round(((p.suara ?? 0) / maxSuara) * 100);
             const milikSaya = pilihanSaya === p.id;
             return (
               <div
@@ -435,26 +476,28 @@ export function PemilihanLajnahClient() {
                     {p.visiMisi}
                   </div>
                 )}
-                {/* Bar perolehan suara */}
-                <div className="px-4 pb-3">
-                  <div className="flex justify-between text-xs text-gray-500 mb-1">
-                    <span>Perolehan suara</span>
-                    <span className="font-bold text-gray-700"><CountUp value={p.suara} /></span>
+                {/* Bar perolehan suara, setelah hasil diumumkan */}
+                {hasilTerbuka && p.suara !== null && (
+                  <div className="px-4 pb-3">
+                    <div className="flex justify-between text-xs text-gray-500 mb-1">
+                      <span>Perolehan suara</span>
+                      <span className="font-bold text-gray-700"><CountUp value={p.suara} /></span>
+                    </div>
+                    <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${milikSaya ? "bg-emerald-600" : "bg-emerald-400"}`}
+                        style={{ width: `${persen}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ${milikSaya ? "bg-emerald-600" : "bg-emerald-400"}`}
-                      style={{ width: `${persen}%` }}
-                    />
-                  </div>
-                </div>
+                )}
               </div>
             );
           })}
         </div>
 
         <p className="text-center text-xs text-gray-400 mt-6">
-          Satu santri satu suara • Hasil diperbarui otomatis
+          {hasilTerbuka ? "Satu santri satu suara" : "Satu santri satu suara • Hasil dirahasiakan sampai diumumkan"}
         </p>
       </div>
 

@@ -17,7 +17,8 @@ export type TampilanKotak = {
 export type KotakSuaraScene = {
   tampilkan: (tampilan: TampilanKotak) => void;
   kirimSurat: (paslon: number) => void;
-  kosongkan: () => void;
+  /** Menetapkan isi kotak tanpa animasi, misalnya saat layar baru dibuka. */
+  isi: (suara: number[]) => void;
   aturGerak: (kurangi: boolean) => void;
   dispose: () => void;
 };
@@ -223,8 +224,10 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
     const target = kotak[paslon];
     target.suara++;
     target.pantul = 1;
-    target.isi.count = Math.round(SURAT_JENDELA * (1 - Math.exp(-target.suara / 9)));
+    target.isi.count = isiJendela(target.suara);
   }
+
+  const isiJendela = (suara: number) => Math.round(SURAT_JENDELA * (1 - Math.exp(-suara / 9)));
 
   function ukuran() {
     lebar = Math.max(1, host.clientWidth);
@@ -365,6 +368,8 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
   return {
     tampilkan(berikutnya) {
       tampilan = berikutnya;
+      // Surat yang masih mengantre tidak boleh terbang di tengah pengumuman.
+      if (berikutnya.mode !== "memilih" && berikutnya.mode !== "segel") antre.splice(0).forEach(mendarat);
       perlu = true;
     },
     kirimSurat(paslon) {
@@ -374,9 +379,13 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
       else antre.push(paslon);
       perlu = true;
     },
-    kosongkan() {
+    isi(suara) {
       surat.length = antre.length = 0;
-      for (const satu of kotak) satu.suara = satu.isi.count = satu.pantul = 0;
+      kotak.forEach((satu, i) => {
+        satu.suara = suara[i] ?? 0;
+        satu.isi.count = isiJendela(satu.suara);
+        satu.pantul = 0;
+      });
       perlu = true;
     },
     aturGerak(kurangi) {
@@ -464,7 +473,14 @@ function teksturMuka(paslon: PaslonKotak, onUbah: () => void): THREE.CanvasTextu
     const foto = new Image();
     foto.crossOrigin = "anonymous";
     foto.onload = () => { if (foto.naturalWidth) lukis(foto); };
-    foto.src = paslon.fotoUrl;
+    // WebGL menolak gambar lintas situs tanpa izin CORS. Bila itu terjadi, foto
+    // diambil lewat pengoptimal gambar di server sendiri.
+    const url = paslon.fotoUrl;
+    foto.onerror = () => {
+      foto.onerror = null;
+      if (url.startsWith("https://")) foto.src = `/_next/image?url=${encodeURIComponent(url)}&w=1080&q=75`;
+    };
+    foto.src = url;
   }
   return hasil;
 }

@@ -5,7 +5,8 @@ import { buatStreamSSE } from "@/lib/pemilihan-lajnah-hub";
 
 export const dynamic = "force-dynamic";
 
-// SSE hasil pemilihan untuk pemilih. Berbagi hub dengan stream admin;
+// SSE status pemilihan untuk pemilih. Perolehan ditahan sampai pengumuman di
+// layar acara selesai. Berbagi hub dengan stream admin;
 // vote/tutup/buka mendorong broadcast segera (debounce 300ms) di atas
 // polling fallback 1 detik.
 export async function GET(req: Request) {
@@ -27,5 +28,5 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  return buatStreamSSE(sesiId, req);
+  return buatStreamSSE(sesiId, req, "santri");
 }

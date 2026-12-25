@@ -23,5 +23,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     select: { id: true },
   });
   if (!sesi) return NextResponse.json({ error: "Sesi tidak ditemukan" }, { status: 404 });
-  return buatStreamSSE(id, req);
+  return buatStreamSSE(id, req, "layar");
 }

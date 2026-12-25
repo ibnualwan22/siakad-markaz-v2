@@ -1,5 +1,5 @@
 import { EXPLORE_RADIUS, findSpawn, isWalkable, makeObstacle, type ExploreArea, type Obstacle, type PointXZ } from "./markaz-explore";
-import { housePlacement } from "./denah-houses";
+import { visibleHouses, type Rect } from "./denah-layout";
 
 export const SCENE_KINDS = ["building", "gate", "tree", "wall", "bench", "lamp", "sign", "model"] as const;
 export type SceneKind = typeof SCENE_KINDS[number];
@@ -93,9 +93,18 @@ export function objectObstacles(o: SceneObject): Obstacle[] {
   if (o.kind === "tree" || o.kind === "lamp") return [rectangle(o, 0, 0, o.width * 0.15, o.depth * 0.15)];
   return [rectangle(o, 0, 0, o.width, o.depth)];
 }
+/** Buildings the admin placed by hand; these keep their exact position. */
+export function placedBuildings(doc: SceneDocument) { return doc.objects.filter(o => o.kind === "building" || o.kind === "model"); }
+export function objectRect(o: SceneObject): Rect { return { x: o.x, z: o.z, width: o.width, depth: o.depth, rotation: o.rotation * Math.PI / 180 }; }
+
+/** Houses to draw and collide with: tidied, and clear of hand-placed buildings and the chosen spawn. */
+export function sceneHouses(area: ExploreArea, doc: SceneDocument) {
+  const blockers = placedBuildings(doc).filter(o => o.solid).map(objectRect);
+  if (doc.spawn) blockers.push({ x: doc.spawn.x, z: doc.spawn.z, width: 1.6, depth: 1.6, rotation: 0 });
+  return visibleHouses(area, hiddenBuildings(doc), blockers);
+}
 export function sceneObstacles(area: ExploreArea, doc: SceneDocument): Obstacle[] {
-  const hidden = hiddenBuildings(doc);
-  return [...area.buildings.filter(b => !hidden.has(b.id)).map(b => housePlacement(b).obstacle), ...doc.objects.flatMap(objectObstacles)];
+  return [...sceneHouses(area, doc).map(h => h.obstacle), ...doc.objects.flatMap(objectObstacles)];
 }
 export function sceneSpawn(area: ExploreArea, doc: SceneDocument) {
   const obstacles = sceneObstacles(area, doc);

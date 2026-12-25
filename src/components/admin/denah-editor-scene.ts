@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { EXPLORE_RADIUS, type ExploreArea, type PointXZ } from "@/lib/markaz-explore";
-import { hiddenBuildings, type SceneAsset, type SceneDocument, type SceneObject } from "@/lib/denah-scene";
+import type { SceneAsset, SceneDocument, SceneObject } from "@/lib/denah-scene";
+import { planLandmarks, type LandmarkSource } from "@/lib/denah-landmarks";
 import { createHouseLayer } from "@/components/santri/denah-house-layer";
+import { createLandmarkLayer } from "@/components/santri/denah-landmark-layer";
 import { createObjectLayer, disposeObject } from "@/components/santri/denah-objects";
 
 export type EditorSelection = { type: "object"; id: string } | { type: "building"; id: number } | null;
@@ -32,8 +34,9 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
   let disposed = false, frame = 0, down: { x: number; y: number } | null = null, manipulated = false;
   let box: THREE.BoxHelper | null = null;
   const custom = createObjectLayer(render, name => callbacks.error(`Model ${name} belum berhasil dimuat. Coba muat ulang atau pilih aset lain.`));
-  const houses = createHouseLayer(area, render, name => callbacks.error(`Aset ${name} gagal dimuat. Rumah sementara ditampilkan; muat ulang untuk mencoba lagi.`));
-  scene.add(houses.group);
+  const houses = createHouseLayer(render, name => callbacks.error(`Aset ${name} gagal dimuat. Rumah sementara ditampilkan; muat ulang untuk mencoba lagi.`));
+  const landmarks = createLandmarkLayer(render);
+  scene.add(houses.group, landmarks.group, landmarks.signs);
   const spawnMarker = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.2, 4), new THREE.MeshBasicMaterial({ color: 0xca9031 }));
   scene.add(custom.group, spawnMarker); spawnMarker.visible = false;
   function render() {
@@ -43,7 +46,7 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
   function setSelection(value: EditorSelection) {
     selection = value; transform.detach();
     if (box) { scene.remove(box); disposeObject(box); box = null; }
-    const root = value?.type === "object" ? custom.get(value.id) : value?.type === "building" ? houses.get(value.id) : null;
+    const root = value?.type === "object" ? custom.get(value.id) : value?.type === "building" ? landmarks.get(value.id) ?? houses.get(value.id) : null;
     if (root) {
       if (value?.type === "object") transform.attach(root);
       box = new THREE.BoxHelper(root, 0x08766a); scene.add(box);
@@ -69,7 +72,7 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
       else callbacks.error("Pilih titik di dalam batas kawasan Markaz.");
       return;
     }
-    const hit = raycaster.intersectObjects([houses.group, custom.group], true)[0];
+    const hit = raycaster.intersectObjects([houses.group, landmarks.group, custom.group], true)[0];
     const buildingId = hit ? houses.pick(hit) : undefined;
     let value: EditorSelection = buildingId ? { type: "building", id: buildingId } : null, object: THREE.Object3D | null = hit?.object ?? null;
     while (object) {
@@ -117,9 +120,9 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
     select: setSelection,
     mode: setMode,
     spawnPicking(value: boolean) { pickingSpawn = value; transform.enabled = !value; canvas.style.cursor = value ? "crosshair" : "grab"; },
-    sync(doc: SceneDocument, assets: SceneAsset[]) {
-      document = doc; const hidden = hiddenBuildings(doc);
-      houses.sync(hidden);
+    sync(doc: SceneDocument, assets: SceneAsset[], places: LandmarkSource[]) {
+      document = doc; const plan = planLandmarks(area, doc, places);
+      houses.sync(plan.houses); landmarks.sync(plan.landmarks);
       custom.sync(doc.objects, assets); spawnMarker.visible = Boolean(doc.spawn);
       if (doc.spawn) spawnMarker.position.set(doc.spawn.x, 2, doc.spawn.z);
       setSelection(selection); render();
@@ -130,7 +133,7 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
       disposed = true; cancelAnimationFrame(frame); observer.disconnect();
       canvas.removeEventListener("pointerdown", pointerDown, true); canvas.removeEventListener("pointerup", pointerUp); canvas.removeEventListener("keydown", keyDown); canvas.removeEventListener("webglcontextlost", contextLost);
       orbit.removeEventListener("change", render); transform.removeEventListener("change", render); transform.removeEventListener("dragging-changed", dragChanged); transform.removeEventListener("mouseUp", commitTransform);
-      orbit.dispose(); transform.dispose(); scene.remove(houses.group); houses.dispose(); scene.remove(custom.group); custom.dispose(); disposeObject(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
+      orbit.dispose(); transform.dispose(); scene.remove(houses.group, landmarks.group, landmarks.signs); houses.dispose(); landmarks.dispose(); scene.remove(custom.group); custom.dispose(); disposeObject(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
     },
   };
 }

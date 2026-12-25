@@ -26,12 +26,5 @@
     "url": "/models/markaz/hall.glb",
     "bytes": 85932,
     "vertices": 2780
-  },
-  {
-    "id": "builtin-character",
-    "name": "Karakter penjelajah",
-    "url": "/models/markaz/character.glb",
-    "bytes": 133676,
-    "vertices": 143
   }
 ]

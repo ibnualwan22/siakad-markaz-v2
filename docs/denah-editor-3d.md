@@ -36,7 +36,7 @@ Regresi kasus proxy dan penolakan domain asing terdapat di `tests/denah-request-
 ## Aset bawaan (14 November 2026)
 
 Keputusan: gunakan tiga rumah Kenney City Kit Suburban untuk mengganti seluruh bangunan
-referensi pada peta, serta karakter Blocky Characters sebagai pemain. Gedung `building-i`
+referensi pada peta, serta karakter buatan sendiri sebagai pemain (lihat dokumen jelajah). Gedung `building-i`
 dari City Kit Industrial tersedia sebagai calon aula di koleksi admin; admin menentukan
 posisi aula dan papan namanya. Aset di-host lokal, tekstur tertanam, lisensi CC0 disertakan
 di `public/models/markaz`. Tidak memerlukan seed database atau layanan CDN eksternal.
@@ -53,7 +53,7 @@ Koleksi bawaan dikenali server melalui manifest tetap, sehingga dapat disimpan d
 terbit tanpa catatan unggahan database. Aset unggahan tetap tersedia. Karakter memuat
 animasi idle/walk/sprint dengan transisi; bila unduhan lokal gagal, bentuk prosedural
 sementara tetap tersedia disertai pesan kesalahan. Permintaan dibatalkan dan GPU/mixer
-objek dilepas saat kanvas ditutup. Total lima GLB sekitar 0,5 MiB.
+objek dilepas saat kanvas ditutup. Total empat GLB sekitar 0,4 MiB.
 
 Warung yang diminta: lihat `public/models/markaz/README.md`. Belum diimpor karena unduhan
 resmi Sketchfab memerlukan login. Diperlukan berkas GLB/glTF dari pengguna, kemudian
@@ -82,3 +82,28 @@ call awal dibanding menggunakan preset editor lengkap sebagai fallback.
 Total geometri bangunan dasar berkurang dari 1.343.932 menjadi 518.088 segitiga (sekitar
 61%). Ini perbandingan geometri, bukan jaminan kenaikan FPS pada HP tertentu. Warung akan
 diunggah sendiri oleh pengguna melalui editor; bukan prasyarat perubahan rumah ini.
+
+## Penataan rumah dan bangunan Markaz (25 Desember 2026)
+
+Keputusan pengguna: hanya bangunan yang terhubung dengan web (sakan, maktab, qoah) yang
+dibuat khusus. Rumah lain tetap seperti sebelumnya, tetapi dirapikan. Teras dan halaman
+hanya untuk sakan, dan setiap sakan diberi tiang banner besar bertuliskan namanya.
+
+**Rumah warga** (`src/lib/denah-layout.ts`). Baris pertama menghadap dan sejajar jalan
+terdekat, dengan sisi depan 1 meter dari tepi jalan. Rumah yang masuk ke jalan dimundurkan;
+rumah tanpa penghalang di depannya ditarik maju hingga 25 meter. Baris di belakang rumah
+lain tetap di tempatnya. Tidak ada rumah di badan jalan atau saling bertumpuk; satu jejak
+ganda di dalam bangunan lain tidak digambar. Posisi rumah karena itu tidak lagi sama
+persis dengan OpenStreetMap. Data peta asli tidak diubah.
+
+**Sakan, maktab, qoah** (`src/lib/denah-landmarks.ts`). Titik Denah Lokasi mengganti
+bangunan terdekat dalam jarak 25 meter:
+
+- Sakan: titik yang kolom Sakan-nya terisi, atau namanya memuat kata "sakan".
+- Maktab dan qoah: dikenali dari nama titik ("Maktab", "Qoah", "Qo'ah", "Qa'ah").
+- Titik lain tetap memakai label lama. Jumlah lantai mengikuti kolom lantai.
+
+Bangunan yang sudah ditempatkan admin di Editor 3D tidak diganti; sakan di situ hanya
+mendapat banner. Rumah warga yang bertabrakan dengan bangunan admin atau titik awal
+kembali ke posisi asli, atau tidak digambar bila tetap bertabrakan. Editor menampilkan
+penataan yang sama dengan jelajah.

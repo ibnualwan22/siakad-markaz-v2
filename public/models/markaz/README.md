@@ -9,7 +9,6 @@ Lisensi asli masing-masing paket disertakan dalam direktori ini.
 | house-b.glb | https://kenney.nl/assets/city-kit-suburban | building-type-h |
 | house-c.glb | https://kenney.nl/assets/city-kit-suburban | building-type-r |
 | hall.glb | https://kenney.nl/assets/city-kit-industrial | building-i |
-| character.glb | https://kenney.nl/assets/blocky-characters | character-a |
 
 Diambil 14 November 2026 melalui tautan unduh resmi Kenney.
 Perubahan: tekstur PNG eksternal ditanam ke GLB; geometri dan animasi asli dipertahankan.

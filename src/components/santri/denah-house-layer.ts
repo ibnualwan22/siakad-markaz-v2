@@ -2,8 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HOUSE_ASSETS } from "@/lib/denah-builtin-assets";
-import { housePlacement, roadsideBuildingIds } from "@/lib/denah-houses";
-import type { ExploreArea } from "@/lib/markaz-explore";
+import type { HouseSlot } from "@/lib/denah-layout";
 import { disposeObject } from "./denah-objects";
 
 /** One mesh and 26 triangles: interior blocks still look like homes without GLB detail. */
@@ -28,14 +27,12 @@ function simpleHouse() {
 }
 
 /** Shared instanced geometry per variant and 60 m block, with stable OSM IDs for picking. */
-export function createHouseLayer(area: ExploreArea, changed: () => void, error: (name: string) => void) {
+export function createHouseLayer(changed: () => void, error: (name: string) => void) {
   const group = new THREE.Group();
-  const roadside = roadsideBuildingIds(area);
-  const placements = area.buildings.map(housePlacement);
-  const byId = new Map(placements.map(p => [p.id, p]));
+  let placements: HouseSlot[] = [], byId = new Map<number, HouseSlot>();
   const templates = new Map<number, THREE.Group>();
   const abort = new AbortController();
-  let disposed = false, hidden = new Set<number>();
+  let disposed = false;
   const fallback = simpleHouse();
   // Selection bounds are independent of instance meshes and never rendered.
   const selection = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
@@ -48,14 +45,14 @@ export function createHouseLayer(area: ExploreArea, changed: () => void, error: 
     if (disposed) return;
     clearInstances();
     const blocks = new Map<string, typeof placements>();
-    for (const p of placements) if (!hidden.has(p.id)) {
-      const variant = roadside.has(p.id) && templates.has(p.variant) ? p.variant : -1;
+    for (const p of placements) {
+      const variant = p.roadside && templates.has(p.variant) ? p.variant : -1;
       const key = `${variant}:${Math.floor(p.x / 60)}:${Math.floor(p.z / 60)}`;
       const block = blocks.get(key) ?? []; block.push(p); blocks.set(key, block);
     }
     const transform = new THREE.Object3D(), matrix = new THREE.Matrix4();
     for (const block of blocks.values()) {
-      const template = roadside.has(block[0].id) ? templates.get(block[0].variant) ?? fallback : fallback;
+      const template = block[0].roadside ? templates.get(block[0].variant) ?? fallback : fallback;
       template.updateMatrixWorld(true);
       template.traverse(node => {
         const source = node as THREE.Mesh;
@@ -72,9 +69,7 @@ export function createHouseLayer(area: ExploreArea, changed: () => void, error: 
     }
     changed();
   }
-  rebuild();
   HOUSE_ASSETS.forEach((asset, variant) => {
-    if (!placements.some(p => p.variant === variant && roadside.has(p.id))) return;
     void (async () => {
       const response = await fetch(asset.url, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]) });
       if (!response.ok) throw new Error("Model rumah belum tersedia");
@@ -84,14 +79,15 @@ export function createHouseLayer(area: ExploreArea, changed: () => void, error: 
       const center = bounds.getCenter(new THREE.Vector3());
       const template = new THREE.Group();
       gltf.scene.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-      template.scale.set(1 / size.x, 1 / size.y, 1 / size.z); template.add(gltf.scene);
+      // Kenney fronts face -z; layout fronts face +z.
+      template.scale.set(1 / size.x, 1 / size.y, 1 / size.z); template.rotation.y = Math.PI; template.add(gltf.scene);
       templates.set(variant, template); rebuild();
     })().catch(() => { if (!disposed) error(asset.name); });
   });
   return {
     group,
     get(id: number) {
-      const p = byId.get(id); if (!p || hidden.has(id)) return null;
+      const p = byId.get(id); if (!p) return null;
       selection.position.set(p.x, 0, p.z); selection.rotation.set(0, p.rotation, 0);
       selection.scale.set(p.width, p.height, p.depth); selection.updateMatrixWorld(true);
       return selection;
@@ -99,9 +95,9 @@ export function createHouseLayer(area: ExploreArea, changed: () => void, error: 
     pick(hit: THREE.Intersection) {
       return hit.instanceId === undefined ? undefined : hit.object.userData.buildingIds?.[hit.instanceId] as number | undefined;
     },
-    sync(next: Set<number>) {
-      if (next.size === hidden.size && [...next].every(id => hidden.has(id))) return;
-      hidden = new Set(next); rebuild();
+    sync(next: HouseSlot[]) {
+      if (next.length === placements.length && next.every((p, i) => p === placements[i])) return;
+      placements = next; byId = new Map(next.map(p => [p.id, p])); rebuild();
     },
     dispose() {
       disposed = true; abort.abort(); clearInstances();

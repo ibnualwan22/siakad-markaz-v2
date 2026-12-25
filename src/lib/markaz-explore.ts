@@ -49,18 +49,24 @@ export function makeObstacle(points: PointXZ[]): Obstacle {
   return { points, minX: Math.min(...points.map(p => p.x)), maxX: Math.max(...points.map(p => p.x)), minZ: Math.min(...points.map(p => p.z)), maxZ: Math.max(...points.map(p => p.z)) };
 }
 
+export function isInside(p: PointXZ, points: PointXZ[]) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
 export function isWalkable(p: PointXZ, obstacles: Obstacle[], radius = EXPLORE_RADIUS): boolean {
   if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || Math.hypot(p.x, p.z) > radius - PLAYER_RADIUS) return false;
   for (const o of obstacles) {
     if (p.x < o.minX - PLAYER_RADIUS || p.x > o.maxX + PLAYER_RADIUS || p.z < o.minZ - PLAYER_RADIUS || p.z > o.maxZ + PLAYER_RADIUS) continue;
-    let inside = false;
+    if (isInside(p, o.points)) return false;
     for (let i = 0, j = o.points.length - 1; i < o.points.length; j = i++) {
-      const a = o.points[i], b = o.points[j];
-      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
-      const q = closestOnSegment(p, a, b);
+      const q = closestOnSegment(p, o.points[i], o.points[j]);
       if (Math.hypot(q.x - p.x, q.z - p.z) < PLAYER_RADIUS) return false;
     }
-    if (inside) return false;
   }
   return true;
 }

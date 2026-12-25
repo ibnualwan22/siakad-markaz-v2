@@ -3,7 +3,7 @@
 ## Keputusan desain
 
 - Portal santri tetap membuka peta 2D. Tombol **Jelajah 3D** membuka pengalaman orang ketiga, sesuai pilihan pengguna.
-- Karakter sementara berupa penjelajah sederhana dengan pakaian hijau dan tas. Kamera mengikuti karakter dari belakang; layar bisa digeser untuk melihat sekeliling.
+- Karakter bergaya Roblox: peci, koko putih, dan sarung kotak-kotak (`denah-character.ts`, dibuat dari kode tanpa unduhan). Kamera mengikuti karakter dari belakang; layar bisa digeser untuk melihat sekeliling.
 - Area dibatasi di sekitar Markaz Arabiyah, berpusat pada koordinat Maktab di data lokasi. Fokus berjalan di jalan luar, bukan masuk ruangan.
 - Keyboard WASD/panah dan Shift untuk berlari; HP menggunakan joystick dan tombol lari. Ada tombol kembali ke titik awal, peta kecil, dan detail lokasi yang sudah ada.
 - Posisi karakter adalah virtual, tidak memerlukan GPS, dan tidak disimpan atau dibagikan. GPS tetap tersedia untuk navigasi nyata di mode 2D.

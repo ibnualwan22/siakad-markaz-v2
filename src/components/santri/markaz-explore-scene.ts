@@ -1,18 +1,23 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  EXPLORE_RADIUS, movePlayer, movementVector, nearestRoad, toLocal,
-  type ExploreArea, type PointXZ,
+  EXPLORE_RADIUS, isWalkable, makeObstacle, movePlayer, movementVector, nearestRoad, toLocal,
+  type ExploreArea, type Obstacle, type PointXZ,
 } from "@/lib/markaz-explore";
 
-import { EMPTY_SCENE, hiddenBuildings, sceneObstacles, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
+import { EMPTY_SCENE, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
+import { planLandmarks } from "@/lib/denah-landmarks";
+import { rectPoints } from "@/lib/denah-layout";
+import { TRUNK_WIDTH, planTrees } from "@/lib/denah-trees";
+import { createSurfaces, grainTexture, metreUv } from "./denah-build-kit";
+import { createCharacter } from "./denah-character";
 import { createHouseLayer } from "./denah-house-layer";
-import { createObjectLayer, disposeObject } from "./denah-objects";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { CHARACTER_URL } from "@/lib/denah-builtin-assets";
+import { createLandmarkLayer } from "./denah-landmark-layer";
+import { createObjectLayer } from "./denah-objects";
+import { createTreeLayer } from "./denah-tree-layer";
 
 export interface ExploreLocation {
-  id: string; nama: string; latitude: number; longitude: number; sakan?: string | null;
+  id: string; nama: string; latitude: number; longitude: number; sakan?: string | null; lantai?: number;
 }
 export interface ExploreStatus extends PointXZ {
   heading: number; yaw: number; road: string; atEdge: boolean;
@@ -71,77 +76,19 @@ function label(text: string) {
   return sprite;
 }
 
-function createFallbackCharacter() {
-  const avatar = new THREE.Group();
-  const green = new THREE.MeshStandardMaterial({ color: 0x236953, roughness: 0.9 });
-  const cream = new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 1 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc89165, roughness: 1 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x283d35, roughness: 1 });
-  const ochre = new THREE.MeshStandardMaterial({ color: 0xc09147, roughness: 1 });
-  function box(w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, parent = avatar) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    mesh.position.set(x, y, z); parent.add(mesh); return mesh;
-  }
-  const body = new THREE.Group(); avatar.add(body);
-  box(0.56, 0.67, 0.34, 0, 1.03, 0, green, body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.225, 12, 10), skin);
-  head.scale.set(0.88, 1.05, 0.9); head.position.y = 1.6; body.add(head);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 12), cream);
-  cap.position.set(0, 1.8, 0); body.add(cap);
-  box(0.38, 0.43, 0.18, 0, 1.1, -0.23, ochre, body);
-  for (const x of [-0.16, 0.16]) box(0.045, 0.61, 0.37, x, 1.05, 0, ochre, body);
-  const limbs: THREE.Group[] = [];
-  for (const x of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(x * 0.37, 1.28, 0); body.add(arm);
-    box(0.16, 0.4, 0.18, 0, -0.18, 0, green, arm);
-    box(0.14, 0.16, 0.15, 0, -0.45, 0, skin, arm);
-    const leg = new THREE.Group(); leg.position.set(x * 0.15, 0.73, 0); body.add(leg);
-    box(0.22, 0.57, 0.25, 0, -0.26, 0, cream, leg);
-    box(0.24, 0.13, 0.37, 0, -0.65, 0.055, dark, leg);
-    limbs.push(arm, leg);
-  }
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x152c26, transparent: true, opacity: 0.2, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.08; avatar.add(shadow);
-  return { avatar, animate: (phase: number, moving: boolean) => {
-    const gait = moving ? Math.sin(phase) * 0.5 : 0;
-    limbs[0].rotation.x = -gait; limbs[1].rotation.x = gait;
-    limbs[2].rotation.x = gait; limbs[3].rotation.x = -gait;
-    body.position.y = moving ? Math.abs(Math.sin(phase)) * 0.045 : 0;
-  } };
-}
+/** Shadows cover this far around the character; the rest fades into plain daylight. */
+const SHADOW_RANGE = 48, SHADOW_STEP = 6;
+/** Below about 22 fps the scene drops detail one step at a time. */
+const SLOW_FRAME = 45, SLOW_SAMPLE = 45;
 
-function createCharacter(onError: (name: string) => void) {
-  const fallback = createFallbackCharacter(), avatar = new THREE.Group();
-  avatar.add(fallback.avatar);
-  const abort = new AbortController();
-  let disposed = false, mixer: THREE.AnimationMixer | null = null;
-  const actions = new Map<string, THREE.AnimationAction>();
-  let active: THREE.AnimationAction | undefined;
-  void (async () => {
-    const response = await fetch(CHARACTER_URL, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]) });
-    if (!response.ok) throw new Error("Karakter gagal dimuat");
-    const gltf = await new GLTFLoader().parseAsync(await response.arrayBuffer(), "");
-    if (disposed) { disposeObject(gltf.scene); return; }
-    const bounds = new THREE.Box3().setFromObject(gltf.scene), size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3()), model = new THREE.Group();
-    gltf.scene.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-    model.add(gltf.scene); model.scale.setScalar(1.85 / size.y); avatar.add(model);
-    fallback.avatar.visible = false;
-    mixer = new THREE.AnimationMixer(gltf.scene);
-    for (const clip of gltf.animations) actions.set(clip.name, mixer.clipAction(clip));
-  })().catch(() => { if (!disposed) onError("Karakter penjelajah"); });
-  return {
-    avatar,
-    animate(phase: number, moving: boolean, dt: number, sprinting: boolean) {
-      if (!mixer) { fallback.animate(phase, moving); return; }
-      const next = actions.get(moving ? sprinting ? "sprint" : "walk" : "idle");
-      if (next && next !== active) {
-        active?.fadeOut(0.18); next.reset().fadeIn(0.18).play(); active = next;
-      }
-      mixer.update(dt);
-    },
-    dispose() { disposed = true; abort.abort(); mixer?.stopAllAction(); if (mixer) mixer.uncacheRoot(mixer.getRoot()); },
-  };
+/** Dome that follows the camera: pale at the horizon, matching the fog. */
+function createSky(horizon: number) {
+  const g = new THREE.SphereGeometry(230, 24, 12), p = g.getAttribute("position"), colors = new Float32Array(p.count * 3);
+  const low = new THREE.Color(horizon), high = new THREE.Color(0x5f9fd6), mix = new THREE.Color();
+  for (let i = 0; i < p.count; i++) mix.copy(low).lerp(high, Math.pow(THREE.MathUtils.clamp(p.getY(i) / 230, 0, 1), 0.6)).toArray(colors, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  sky.renderOrder = -1; sky.frustumCulled = false; return sky;
 }
 
 /** No location API, per-frame React updates, remote textures, or continuous hidden-tab rendering. */
@@ -154,17 +101,20 @@ export function createExploreScene(
   assets: SceneAsset[] = [],
   onAssetError: (name: string) => void = () => {},
 ): ExploreController {
-  const obstacles = sceneObstacles(area, layout);
+  const placedObstacles = layout.objects.flatMap(objectObstacles);
+  let obstacles: Obstacle[] = [];
   const spawn = sceneSpawn(area, layout);
-  const hidden = hiddenBuildings(layout);
   if (!spawn) throw new Error("Titik awal jalan tidak tersedia.");
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
   const scene = new THREE.Scene();
-  const sky = 0xdbe8e3;
-  scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 80, 245);
+  const horizon = 0xd3e4ec;
+  scene.fog = new THREE.Fog(horizon, 90, 225);
+  const sky = createSky(horizon); scene.add(sky);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  // The neighbourhood stands still, so its shadow map is only redrawn when the character has moved on.
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
   const canvas = renderer.domElement;
   canvas.tabIndex = 0; canvas.setAttribute("aria-label", "Jelajah Markaz 3D. WASD atau panah untuk berjalan, Shift untuk berlari, R kembali ke awal. Geser untuk memutar kamera.");
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px";
@@ -172,12 +122,18 @@ export function createExploreScene(
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
   const collisionMeshes: THREE.Object3D[] = [];
   const markers = new THREE.Group();
-  const custom = createObjectLayer(() => {}, onAssetError);
+  const sun = new THREE.DirectionalLight(0xfff0d6, 3.1), shadowAt = { x: Infinity, z: Infinity };
+  const custom = createObjectLayer(() => {
+    custom.group.traverse(node => { node.castShadow = node.receiveShadow = true; });
+    shadowAt.x = Infinity;
+  }, onAssetError);
   let houses: ReturnType<typeof createHouseLayer> | undefined;
+  const surfaces = createSurfaces(), landmarks = createLandmarkLayer(surfaces), trees = createTreeLayer();
+  let slowFrames = 0, sampled = 0, detail = 2;
   let pois: (ExploreLocation & PointXZ & { marker: THREE.Group })[] = [];
   let disposed = false, failed = false, paused = false, running = false;
   let position = { ...spawn.point }, heading = spawn.heading, yaw = spawn.heading + Math.PI;
-  let pitch = 0.39, distance = 7.5, motion = { x: 0, z: 0 }, gait = 0;
+  let pitch = 0.27, distance = 7.5, motion = { x: 0, z: 0 }, gait = 0;
   let frame = 0, lastFrame = 0, lastStatus = 0;
   let drag: { id: number; x: number; y: number } | null = null;
   const keys = new Set<string>();
@@ -197,7 +153,8 @@ export function createExploreScene(
     canvas.removeEventListener("lostpointercapture", pointerEnd); canvas.removeEventListener("wheel", wheel);
     canvas.removeEventListener("webglcontextlost", contextLost);
     if (houses) { scene.remove(houses.group); houses.dispose(); }
-    character?.dispose();
+    scene.remove(landmarks.group, landmarks.signs); landmarks.dispose();
+    scene.remove(trees.group); trees.dispose(); surfaces.dispose(); sun.dispose();
     scene.remove(custom.group); custom.dispose();
     disposeTree(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
   };
@@ -236,7 +193,7 @@ export function createExploreScene(
   }
   function reset() {
     clearInput(); position = { ...spawn!.point }; heading = spawn!.heading; yaw = heading + Math.PI;
-    pitch = 0.39; distance = 7.5; snapCamera = true; lastStatus = 0;
+    pitch = 0.27; distance = 7.5; snapCamera = true; lastStatus = 0;
   }
   function resize() {
     const { width, height } = host.getBoundingClientRect();
@@ -246,10 +203,43 @@ export function createExploreScene(
   const observer = new ResizeObserver(resize);
   let character: ReturnType<typeof createCharacter>;
 
+  /** Swap pinned houses for landmarks; drawing and collision always change together. */
+  function arrange(items: ExploreLocation[]) {
+    const plan = planLandmarks(area, layout, items);
+    houses!.sync(plan.houses); landmarks.sync(plan.landmarks);
+    const solid = plan.landmarks.flatMap(l => l.obstacles);
+    const planted = planTrees(area, plan.houses, plan.landmarks, [...layout.objects.map(objectRect), { ...spawn!.point, width: 4, depth: 4, rotation: 0 }]);
+    trees.sync(planted); shadowAt.x = Infinity;
+    const trunks = planted.map(t => makeObstacle(rectPoints({ x: t.x, z: t.z, width: TRUNK_WIDTH, depth: TRUNK_WIDTH, rotation: 0 })));
+    // A fence or pole must never trap a character that is already standing there.
+    obstacles = [...plan.houses.map(h => h.obstacle), ...placedObstacles, ...trunks, ...solid.filter(o => isWalkable(spawn!.point, [o]))];
+    if (!isWalkable(position, obstacles)) reset();
+    return new Set(plan.landmarks.filter(l => l.banner).map(l => l.id));
+  }
+
+  function moveSun() {
+    if (Math.hypot(position.x - shadowAt.x, position.z - shadowAt.z) < SHADOW_STEP) return;
+    shadowAt.x = position.x; shadowAt.z = position.z;
+    sun.target.position.set(position.x, 0, position.z); sun.position.set(position.x - 55, 80, position.z + 42);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  /** Slow devices first lose sharpness, then shadows; movement stays usable. */
+  function adapt(elapsed: number) {
+    if (!detail || elapsed > 500) return;
+    sampled++; if (elapsed > SLOW_FRAME) slowFrames++;
+    if (sampled < SLOW_SAMPLE) return;
+    if (slowFrames > sampled * 0.6) {
+      detail--;
+      if (detail === 1) { renderer.setPixelRatio(1); resize(); } else sun.castShadow = false;
+    }
+    sampled = slowFrames = 0;
+  }
+
   function tick(now: number) {
     if (disposed || failed || document.hidden) return;
     frame = requestAnimationFrame(tick);
     if (lastFrame && now - lastFrame < 32) return;
+    if (lastFrame) adapt(now - lastFrame);
     const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 1 / 30); lastFrame = now;
     let moved = 0;
     if (!paused) {
@@ -285,13 +275,20 @@ export function createExploreScene(
       const first = near[0], d = first ? Math.hypot(first.x - position.x, first.z - position.z) : Infinity;
       onStatus({ ...position, heading, yaw, road: nearestRoad(position, area.roads)?.road.name ?? "Area Markaz", atEdge: Math.hypot(position.x, position.z) > EXPLORE_RADIUS - 4, nearby: first && d < 65 ? { id: first.id, name: first.nama, distance: Math.round(d) } : null });
     }
+    sky.position.copy(camera.position); moveSun();
     renderer.render(scene, camera);
   }
 
   try {
-    scene.add(new THREE.HemisphereLight(0xf4f6e8, 0x7e9582, 2.5));
-    const sun = new THREE.DirectionalLight(0xffe8c6, 2.6); sun.position.set(-80, 130, 65); scene.add(sun);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0x9eae88, roughness: 1 }));
+    scene.add(new THREE.HemisphereLight(0xdcebf7, 0x9a9274, 1.9));
+    // Phones get a smaller shadow map; both cover the same area.
+    const mapSize = window.matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
+    sun.castShadow = true; sun.shadow.mapSize.set(mapSize, mapSize); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.08;
+    Object.assign(sun.shadow.camera, { left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 220 });
+    scene.add(sun, sun.target);
+    const grass = grainTexture(205, 110, 512, 26); grass.repeat.set(120, 120);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0x93a565, roughness: 1, map: grass }));
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; scene.add(ground);
 
     // Flat segment strips and round joins preserve road intersections without Catmull-Rom shortcuts.
@@ -312,16 +309,19 @@ export function createExploreScene(
           g.translate(p.x, shoulder ? 0.001 : 0.026, p.z); parts.push(g);
         }
       }
-      addMerged(scene, parts, new THREE.MeshStandardMaterial({ color: shoulder ? 0xc5c2ad : 0x737d75, roughness: 1 }));
+      const surface = new THREE.MeshStandardMaterial({ color: shoulder ? 0xb9aa8a : 0x71747a, roughness: 1, map: grainTexture(215, shoulder ? 90 : 70) });
+      const mesh = addMerged(scene, parts, surface);
+      if (mesh) { metreUv(mesh.geometry, 0.3); mesh.receiveShadow = true; } else surface.map!.dispose();
     }
 
-    houses = createHouseLayer(area, () => {}, onAssetError);
-    houses.sync(hidden); scene.add(houses.group); collisionMeshes.push(houses.group);
+    houses = createHouseLayer(surfaces);
+    scene.add(trees.group, houses.group, landmarks.group, landmarks.signs); collisionMeshes.push(houses.group, landmarks.group);
+    arrange([]);
 
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     boundary.rotation.x = -Math.PI / 2; boundary.position.y = 0.05; scene.add(boundary);
     custom.sync(layout.objects, assets); scene.add(custom.group); collisionMeshes.push(custom.group);
-    character = createCharacter(onAssetError); scene.add(character.avatar, markers);
+    character = createCharacter(); scene.add(character.avatar, markers);
     resize(); observer.observe(host);
     window.addEventListener("keydown", keyDown); window.addEventListener("keyup", keyUp);
     window.addEventListener("blur", clearInput); document.addEventListener("visibilitychange", visibility);
@@ -339,11 +339,14 @@ export function createExploreScene(
     reset,
     locations: items => {
       disposeTree(markers); markers.clear();
+      const bannered = arrange(items);
       pois = items.filter(p => Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
       .map(item => ({ ...item, ...toLocal(item.latitude, item.longitude) }))
       .filter(p => Math.hypot(p.x, p.z) < EXPLORE_RADIUS).map(item => {
         const p = item;
         const marker = new THREE.Group(); marker.position.set(p.x, 0, p.z);
+        // Sakan already carry their name on a banner.
+        if (bannered.has(item.id)) { markers.add(marker); return { ...item, ...p, marker }; }
         const sign = label(item.nama); sign.position.y = 6; marker.add(sign);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 6), new THREE.MeshBasicMaterial({ color: 0x236953 }));
         pole.position.y = 2.25; marker.add(pole);

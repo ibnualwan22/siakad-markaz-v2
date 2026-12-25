@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { BUILTIN_ASSETS } from "@/lib/denah-builtin-assets";
 import { housePlacement } from "@/lib/denah-houses";
+import { tidyHouses } from "@/lib/denah-layout";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Box, Building2, Trees, Fence, DoorOpen, Armchair, Lamp, Signpost, Copy, Flag, Move, Redo2, RotateCcw, RotateCw, Save, Scaling, Trash2, Undo2, Upload, X, Play, Send, MapPin } from "lucide-react";
@@ -93,7 +94,7 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
     } catch { setTimeout(() => setError("WebGL belum dapat digunakan. Muat ulang atau gunakan browser yang mendukung 3D."), 0); }
     return () => { scene?.dispose(); controller.current = null; };
   }, [area]);
-  useEffect(() => { controller.current?.sync(doc, assets); }, [doc, assets, area]);
+  useEffect(() => { controller.current?.sync(doc, assets, locations); }, [doc, assets, area, locations]);
   useEffect(() => { controller.current?.select(selection); }, [selection, doc]);
   useEffect(() => { controller.current?.mode(mode); }, [mode, area]);
   useEffect(() => { controller.current?.spawnPicking(spawnPicking); }, [spawnPicking, area]);
@@ -129,10 +130,10 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
       else if (asset.id.startsWith("builtin-house-")) { next.width = 9; next.height = 4.4; next.depth = 8; }
     }
     if (building) {
-      const house = housePlacement(building);
+      const house = tidyHouses(area!).byId.get(building.id) ?? housePlacement(building);
       next.x = house.x; next.z = house.z; next.rotation = house.rotation * 180 / Math.PI;
       next.width = Math.min(80, house.width); next.depth = Math.min(80, house.depth);
-      next.height = Math.min(40, house.height); next.replacesBuildingId = building.id;
+      next.height = Math.min(40, building.height + 1.2); next.replacesBuildingId = building.id;
     }
     commit({ ...doc, objects: [...doc.objects, next] }); setSelection({ type: "object", id: next.id }); setError("");
   }

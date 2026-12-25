@@ -13,7 +13,6 @@ models = [
     ('city-kit-suburban', 'building-type-h', 'house-b', 'Rumah warga B'),
     ('city-kit-suburban', 'building-type-r', 'house-c', 'Rumah warga C'),
     ('city-kit-industrial', 'building-i', 'hall', 'Gedung aula'),
-    ('blocky-characters', 'character-a', 'character', 'Karakter penjelajah'),
 ]
 manifest = []
 for pack, model, name, label in models:

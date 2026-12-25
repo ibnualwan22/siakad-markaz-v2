@@ -3,15 +3,19 @@ import { test } from "node:test";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   catatSuaraPemilihan,
+  hasilRahasia,
   parseRencanaTutup,
   PemilihanLajnahError,
+  tentukanWaktuTutup,
   tutupPemilihanKedaluwarsa,
   tutupPemilihanLajnah,
+  waktuHasilTerbuka,
   waktuPemilihanHabis,
 } from "./pemilihan-lajnah";
+import { durasiPengumuman } from "./kotak-suara-ceremony";
 
 type Vote = { sesiId: string; paslonId: string; santriId: string };
-type Sesi = { id: string; dufahNama: string; status: string; rencanaTutupAt: Date | null; ditutupAt: Date | null };
+type Sesi = { id: string; dufahNama: string; status: string; dibukaAt: Date | null; rencanaTutupAt: Date | null; ditutupAt: Date | null };
 
 function deferred() {
   let resolve!: () => void;
@@ -22,10 +26,11 @@ function deferred() {
 // No PrismaClient is instantiated. This harness models the transaction boundary
 // and exclusive row lock, so tests exercise the real service orchestration without
 // touching a database. PostgreSQL's actual lock behavior needs an integration DB.
-function database(options: { status?: string; deadline?: Date | null; votes?: Vote[] } = {}) {
+function database(options: { status?: string; opens?: Date | null; deadline?: Date | null; votes?: Vote[] } = {}) {
   const state = {
     sesi: {
       id: "sesi", dufahNama: "Dufah", status: options.status ?? "BUKA",
+      dibukaAt: options.opens ?? null,
       rencanaTutupAt: options.deadline ?? null, ditutupAt: null,
     } as Sesi,
     votes: options.votes ?? [],
@@ -255,4 +260,39 @@ test("Lajnah votes reject Turats and Hufadz program santri", async () => {
   state.voterKategori = "REGULER";
   assert.deepEqual(await catatSuaraPemilihan(db, vote()), { success: true });
   assert.equal(state.votes.length, 1);
+});
+
+test("votes are refused during the opening countdown and accepted right after it", async () => {
+  const { db, state } = database({ opens: new Date(Date.now() + 60_000) });
+  assert.deepEqual(await catatSuaraPemilihan(db, vote()), {
+    error: "Pemilihan belum dimulai, tunggu hitungan selesai", status: 400,
+  });
+  assert.equal(state.votes.length, 0);
+  assert.equal(state.sesi.status, "BUKA");
+  state.sesi.dibukaAt = new Date(Date.now() - 1);
+  assert.deepEqual(await catatSuaraPemilihan(db, vote()), { success: true });
+});
+
+test("voting length counts from the end of the countdown; invalid lengths are rejected", () => {
+  const mulai = new Date("2026-10-03T12:00:05.600Z");
+  assert.equal(tentukanWaktuTutup({ durasiMenit: 5 }, mulai)?.toISOString(), "2026-10-03T12:05:05.600Z");
+  assert.equal(tentukanWaktuTutup({ rencanaTutupAt: "2026-10-03T13:00:00Z" }, mulai)?.toISOString(), "2026-10-03T13:00:00.000Z");
+  assert.equal(tentukanWaktuTutup({}, mulai), null);
+  assert.equal(tentukanWaktuTutup(null, mulai), null);
+  for (const durasiMenit of [0, -1, 1.5, "5", NaN, 100_000]) {
+    assert.throws(() => tentukanWaktuTutup({ durasiMenit }, mulai), PemilihanLajnahError);
+  }
+});
+
+test("results stay secret while voting and until the announcement has finished", () => {
+  const ditutupAt = new Date("2026-10-03T12:00:00Z");
+  assert.equal(waktuHasilTerbuka({ status: "BUKA", ditutupAt: null }, 3, 10), null);
+  assert.equal(hasilRahasia("BUKA", null), true);
+  assert.equal(hasilRahasia("DRAFT", null), false);
+  const terbuka = waktuHasilTerbuka({ status: "TUTUP", ditutupAt }, 3, 10)!;
+  assert.ok(terbuka.getTime() >= ditutupAt.getTime() + durasiPengumuman(3, 10));
+  assert.equal(hasilRahasia("TUTUP", terbuka, new Date(terbuka.getTime() - 1)), true);
+  assert.equal(hasilRahasia("TUTUP", terbuka.toISOString(), terbuka), false);
+  // Sesi lama tanpa waktu tutup tidak boleh terkunci selamanya.
+  assert.equal(hasilRahasia("TUTUP", waktuHasilTerbuka({ status: "TUTUP", ditutupAt: null }, 3, 10)), false);
 });

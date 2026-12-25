@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
 import prisma from "@/lib/prisma";
-import { kunciSesiPemilihan, parseRencanaTutup, PemilihanLajnahError, tutupPemilihanKedaluwarsa, waktuPemilihanHabis } from "@/lib/pemilihan-lajnah";
+import { hasilRahasia, kunciSesiPemilihan, parseRencanaTutup, PemilihanLajnahError, tutupPemilihanKedaluwarsa, waktuHasilTerbuka, waktuPemilihanHabis } from "@/lib/pemilihan-lajnah";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,11 @@ async function authorize() {
   return null;
 }
 
-// GET /api/admin/pemilihan-lajnah/[id] — detail sesi + paslon + hasil
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+// GET /api/admin/pemilihan-lajnah/[id] — detail sesi + paslon + hasil.
+// Perolehan per paslon bernilai null sampai pengumuman di layar acara selesai.
+// Hanya layar acara (?untuk=layar) yang menerimanya lebih dulu, untuk mengirim
+// surat ke kotak yang benar dan memutar pengumuman.
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = await authorize();
   if (denied) return denied;
   try {
@@ -36,7 +39,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       },
     });
     if (!sesi) return NextResponse.json({ error: "Sesi tidak ditemukan" }, { status: 404 });
-    return NextResponse.json({ ...sesi, serverNow: new Date().toISOString() }, {
+    const now = new Date();
+    const totalSuara = sesi.paslonList.reduce((total, p) => total + p._count.suaraList, 0);
+    const hasilTerbukaAt = waktuHasilTerbuka(sesi, sesi.paslonList.length, totalSuara);
+    const tahan = new URL(req.url).searchParams.get("untuk") !== "layar"
+      && hasilRahasia(sesi.status, hasilTerbukaAt, now);
+    return NextResponse.json({
+      ...sesi,
+      paslonList: tahan ? sesi.paslonList.map((p) => ({ ...p, _count: { suaraList: null } })) : sesi.paslonList,
+      totalSuara,
+      hasilTerbukaAt,
+      serverNow: now.toISOString(),
+    }, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

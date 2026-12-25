@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Vote, Plus, Trash2, Loader2, X, Play, Square, Trophy, Search, Monitor, ExternalLink } from "lucide-react";
+import { Vote, Plus, Trash2, Loader2, Lock, X, Play, Square, Trophy, Search, Monitor, ExternalLink } from "lucide-react";
 import toast from "react-hot-toast";
 
 type Sesi = {
@@ -22,8 +22,14 @@ type Paslon = {
   visiMisi: string | null;
   santri1: { id: string; nama: string };
   santri2: { id: string; nama: string };
-  _count: { suaraList: number };
+  /** null selama perolehan masih dirahasiakan server. */
+  _count: { suaraList: number | null };
 };
+
+const PILIHAN_WAKTU = [
+  ["3", "3 menit"], ["5", "5 menit"], ["10", "10 menit"], ["15", "15 menit"], ["30", "30 menit"],
+  ["jam", "Sampai jam tertentu"], ["manual", "Tanpa batas, ditutup manual"],
+] as const;
 
 function notifyElectionDisplay(sessionId: string) {
   if (typeof BroadcastChannel === "undefined") return;
@@ -57,10 +63,9 @@ export default function PemilihanLajnahPage() {
 
   // Modal buka
   const [showBukaModal, setShowBukaModal] = useState(false);
+  const [lama, setLama] = useState("5");
   const [rencanaTutup, setRencanaTutup] = useState("");
 
-  // Hasil tutup
-  const [hasilTutup, setHasilTutup] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState("");
 
@@ -95,13 +100,14 @@ export default function PemilihanLajnahPage() {
     } catch (e: any) { if (!silent) toast.error(e.message); }
   };
 
-  // Polling live tiap 3 detik saat sesi dibuka
+  // Polling live tiap 3 detik saat sesi dibuka dan sampai hasilnya diumumkan
+  const dirahasiakan = Boolean(selected?.paslonList?.some((p: Paslon) => p._count.suaraList === null));
   useEffect(() => {
-    if (!selected || selected.status !== "BUKA") return;
+    if (!selected || (selected.status !== "BUKA" && !dirahasiakan)) return;
     const iv = setInterval(() => muatDetail(selected.id, true), 3000);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, selected?.status]);
+  }, [selected?.id, selected?.status, dirahasiakan]);
 
   const buatSesi = async () => {
     if (!judul.trim() || !sesiDufah) return toast.error("Judul dan dufah wajib diisi");
@@ -183,20 +189,21 @@ export default function PemilihanLajnahPage() {
   };
 
   const bukaSesi = async () => {
-    const batasTutup = rencanaTutup ? new Date(rencanaTutup) : null;
+    const batasTutup = lama === "jam" ? new Date(rencanaTutup) : null;
     if (batasTutup && (!Number.isFinite(batasTutup.getTime()) || batasTutup.getTime() <= Date.now())) {
-      toast.error("Waktu tutup otomatis harus setelah waktu sekarang");
+      toast.error("Isi jam tutup yang belum lewat");
       return;
     }
     try {
       const res = await fetch(`/api/admin/pemilihan-lajnah/${selected.id}/buka`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rencanaTutupAt: batasTutup?.toISOString() || null }),
+        body: JSON.stringify(batasTutup ? { rencanaTutupAt: batasTutup.toISOString() }
+          : lama === "manual" ? {} : { durasiMenit: Number(lama) }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      toast.success("Pemilihan DIBUKA — santri sudah bisa memilih");
+      toast.success("Hitungan 5 detik dimulai, setelah itu santri bisa memilih");
       notifyElectionDisplay(selected.id);
       setShowBukaModal(false); setRencanaTutup("");
       muatDetail(selected.id); muatSesi(activeDufah);
@@ -204,14 +211,13 @@ export default function PemilihanLajnahPage() {
   };
 
   const tutupSesi = async () => {
-    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Layar acara menampilkan hitungan 5 detik sebelum mengumumkan pemenang, dan seluruh paslon otomatis menjadi anggota lajnah.")) return;
+    if (!confirm("Tutup pemilihan sekarang? Suara langsung dihentikan. Hasilnya diumumkan bertahap di layar acara, dan seluruh paslon otomatis menjadi anggota lajnah.")) return;
     try {
       const res = await fetch(`/api/admin/pemilihan-lajnah/${selected.id}/tutup`, { method: "POST" });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      setHasilTutup(j);
       notifyElectionDisplay(selected.id);
-      toast.success("Suara dihentikan. Layar acara menyiapkan pengumuman 5 detik.");
+      toast.success("Suara dihentikan. Hasil sedang diumumkan di layar acara.");
       muatDetail(selected.id); muatSesi(activeDufah);
     } catch (e: any) { toast.error(e.message); }
   };
@@ -240,9 +246,12 @@ export default function PemilihanLajnahPage() {
   // ============ DETAIL SESI ============
   if (selected) {
     const s = selected;
+    const pemenang: Paslon | null = s.status === "TUTUP" && !dirahasiakan && s.totalSuara > 0
+      ? [...s.paslonList].sort((a: Paslon, b: Paslon) => (b._count.suaraList ?? 0) - (a._count.suaraList ?? 0) || a.nomorUrut - b.nomorUrut)[0]
+      : null;
     return (
       <div className="p-4 md:p-6 max-w-4xl mx-auto">
-        <button onClick={() => { setSelected(null); setHasilTutup(null); }} className="text-sm text-blue-600 hover:underline mb-3">← Kembali ke daftar sesi</button>
+        <button onClick={() => setSelected(null)} className="text-sm text-blue-600 hover:underline mb-3">← Kembali ke daftar sesi</button>
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2"><Vote className="w-5 h-5" /> {s.judul}</h1>
@@ -283,12 +292,22 @@ export default function PemilihanLajnahPage() {
           </p>
         )}
 
-        {hasilTutup?.pemenang && (
+        {dirahasiakan && (
+          <p className="flex items-start gap-2 text-sm text-emerald-900 bg-emerald-50 rounded-lg p-2.5 mb-4">
+            <Lock className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>
+              <b>{s.totalSuara} suara masuk.</b>{" "}
+              {s.status === "BUKA" ? "Perolehan tiap paslon dirahasiakan sampai diumumkan di layar acara." : "Hasil sedang diumumkan di layar acara, lalu muncul di sini."}
+            </span>
+          </p>
+        )}
+
+        {pemenang && (
           <div className="mb-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 p-4 text-center">
             <Trophy className="w-10 h-10 mx-auto text-white" />
             <p className="text-white/90 text-xs font-semibold uppercase tracking-widest">Pemenang — seluruh paslon otomatis jadi anggota lajnah</p>
-            <p className="text-white text-lg font-bold">Paslon {hasilTutup.pemenang.nomorUrut} ({hasilTutup.pemenang.suara} suara)</p>
-            <p className="text-white text-sm">{hasilTutup.pemenang.santri1.nama} & {hasilTutup.pemenang.santri2.nama}</p>
+            <p className="text-white text-lg font-bold">Paslon {pemenang.nomorUrut} ({pemenang._count.suaraList} suara)</p>
+            <p className="text-white text-sm">{pemenang.santri1.nama} & {pemenang.santri2.nama}</p>
           </div>
         )}
 
@@ -315,7 +334,7 @@ export default function PemilihanLajnahPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-sm font-bold bg-gray-100 px-2.5 py-1 rounded-full">{p._count.suaraList} suara</span>
+                  <span className="text-sm font-bold bg-gray-100 px-2.5 py-1 rounded-full">{p._count.suaraList === null ? "Dirahasiakan" : `${p._count.suaraList} suara`}</span>
                   {s.status === "DRAFT" && (
                     <button onClick={() => hapusPaslon(p.id, p.nomorUrut)} className="p-2 hover:bg-gray-100 rounded-lg">
                       <Trash2 className="w-4 h-4 text-red-600" />
@@ -404,14 +423,23 @@ export default function PemilihanLajnahPage() {
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setShowBukaModal(false)}>
             <div className="bg-white rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
               <h2 className="font-bold text-lg mb-3">Buka Pemilihan</h2>
-              <p className="text-sm text-gray-600 mb-3">Santri di {s.dufahNama} langsung bisa memilih setelah dibuka.</p>
-              <label className="text-sm text-gray-600 block mb-1">Tutup otomatis pada (opsional)</label>
-              <input
-                type="datetime-local"
-                value={rencanaTutup}
-                onChange={(e) => setRencanaTutup(e.target.value)}
-                className="border rounded-lg px-3 py-2 text-sm w-full mb-4"
-              />
+              <p className="text-sm text-gray-600 mb-3">Layar acara menghitung 5 detik, lalu santri di {s.dufahNama} bisa memilih.</p>
+              <label htmlFor="lama-memilih" className="text-sm text-gray-600 block mb-1">Waktu memilih</label>
+              <select id="lama-memilih" value={lama} onChange={(e) => setLama(e.target.value)} className="border rounded-lg px-3 py-2 text-sm w-full mb-3">
+                {PILIHAN_WAKTU.map(([nilai, label]) => <option key={nilai} value={nilai}>{label}</option>)}
+              </select>
+              {lama === "jam" && (
+                <input
+                  type="datetime-local"
+                  aria-label="Tutup otomatis pada"
+                  value={rencanaTutup}
+                  onChange={(e) => setRencanaTutup(e.target.value)}
+                  className="border rounded-lg px-3 py-2 text-sm w-full mb-3"
+                />
+              )}
+              <p className="text-xs text-gray-500 mb-4">
+                {lama === "manual" ? "Layar tidak menampilkan hitung mundur di akhir." : "Kotak suara tertutup sendiri saat waktunya habis."}
+              </p>
               <div className="flex gap-2">
                 <button onClick={() => setShowBukaModal(false)} className="flex-1 py-2.5 rounded-xl border text-sm">Batal</button>
                 <button onClick={bukaSesi} className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">

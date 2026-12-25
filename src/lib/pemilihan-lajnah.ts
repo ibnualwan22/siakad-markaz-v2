@@ -1,12 +1,21 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { durasiPengumuman } from "@/lib/kotak-suara-ceremony";
 import { isKategoriOsim } from "@/lib/pemilihan-osim";
 
 type Election = {
   id: string;
   dufahNama: string;
   status: string;
+  /** Saat suara mulai diterima, yaitu setelah hitungan pembukaan selesai. */
+  dibukaAt: Date | null;
   rencanaTutupAt: Date | null;
 };
+
+/** Hitungan 5 detik di layar, ditambah jeda agar angka 5 sempat terlihat. */
+export const JEDA_MULAI_MS = 5_600;
+/** Hasil di HP dan admin menyusul sesaat setelah layar acara selesai. */
+const JEDA_HASIL_MS = 1_500;
+export const DURASI_MENIT_MAKS = 24 * 60;
 
 export class PemilihanLajnahError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -35,11 +44,43 @@ export function parseRencanaTutup(value: unknown, now = new Date()): Date | null
   return date;
 }
 
+/** Batas waktu dari admin: lama memilih dalam menit, atau jam tertentu. */
+export function tentukanWaktuTutup(
+  masukan: { durasiMenit?: unknown; rencanaTutupAt?: unknown } | null | undefined,
+  mulai: Date,
+): Date | null {
+  const durasi = masukan?.durasiMenit;
+  if (durasi === undefined || durasi === null) return parseRencanaTutup(masukan?.rencanaTutupAt, mulai);
+  if (typeof durasi !== "number" || !Number.isInteger(durasi) || durasi < 1 || durasi > DURASI_MENIT_MAKS) {
+    throw new PemilihanLajnahError("Lama memilih tidak valid", 400);
+  }
+  return new Date(mulai.getTime() + durasi * 60_000);
+}
+
+export function belumDimulai(sesi: { dibukaAt?: Date | null }, now = new Date()) {
+  return Boolean(sesi.dibukaAt && now.getTime() < sesi.dibukaAt.getTime());
+}
+
+/** Kapan perolehan boleh dilihat di luar layar acara; null selama belum ditutup. */
+export function waktuHasilTerbuka(
+  sesi: { status: string; ditutupAt: Date | null },
+  jumlahPaslon: number,
+  totalSuara: number,
+): Date | null {
+  if (sesi.status !== "TUTUP" || !sesi.ditutupAt) return null;
+  return new Date(sesi.ditutupAt.getTime() + durasiPengumuman(jumlahPaslon, totalSuara) + JEDA_HASIL_MS);
+}
+
+export function hasilRahasia(status: string | undefined, terbukaAt: Date | string | null, now = new Date()) {
+  if (status === "BUKA") return true;
+  return status === "TUTUP" && terbukaAt !== null && now.getTime() < new Date(terbukaAt).getTime();
+}
+
 // Every vote and close operation takes the same PostgreSQL row lock. A closing
 // transaction therefore sees all accepted votes, and no vote can arrive after it.
 export async function kunciSesiPemilihan(tx: Prisma.TransactionClient, id: string) {
   const rows = await tx.$queryRaw<Election[]>`
-    SELECT "id", "dufahNama", "status", "rencanaTutupAt"
+    SELECT "id", "dufahNama", "status", "dibukaAt", "rencanaTutupAt"
     FROM "SesiPemilihanLajnah" WHERE "id" = ${id} FOR UPDATE
   `;
   return rows[0] ?? null;
@@ -162,6 +203,9 @@ export async function catatSuaraPemilihan(db: PrismaClient, input: VoteInput): P
       }
       if (sesi.status !== "BUKA") {
         return { error: "Pemilihan tidak sedang dibuka", status: 400 };
+      }
+      if (belumDimulai(sesi, now)) {
+        return { error: "Pemilihan belum dimulai, tunggu hitungan selesai", status: 400 };
       }
       const paslon = await tx.paslonLajnah.findFirst({
         where: { id: input.paslonId, sesiId: input.sesiId },

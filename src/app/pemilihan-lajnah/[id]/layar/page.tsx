@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { checkPermission } from "@/lib/permission";
-import ElectionDisplay from "@/components/pemilihan/election-display";
+import KotakSuaraLayar from "@/components/pemilihan/kotak-suara-layar";
 
 export const dynamic = "force-dynamic";
 
@@ -35,5 +35,5 @@ export default async function ElectionDisplayPage({
   }
 
   const { id } = await params;
-  return <ElectionDisplay sessionId={id} />;
+  return <KotakSuaraLayar sesiId={id} />;
 }

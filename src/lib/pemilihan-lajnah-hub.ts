@@ -7,6 +7,7 @@
 //   2. Dorongan terdorong (push) via jadwalkanBroadcast() — debounce ~300ms,
 //      dipanggil setelah vote/tutup/buka berhasil, agar layar terasa realtime.
 import prisma from "@/lib/prisma";
+import { hasilRahasia, waktuHasilTerbuka } from "@/lib/pemilihan-lajnah";
 
 export type RingkasanSuara = {
   status: string | undefined;
@@ -14,12 +15,21 @@ export type RingkasanSuara = {
   ditutupAt: string | null | undefined;
   totalSuara: number;
   suara: Record<string, number>;
+  /** Saat perolehan boleh dilihat di luar layar acara. */
+  hasilTerbukaAt: string | null;
   serverNow: string;
 };
 
+/** Layar acara menerima perolehan langsung; santri baru setelah diumumkan. */
+export type Penonton = "layar" | "santri";
+type Kiriman = Omit<RingkasanSuara, "totalSuara" | "suara"> & {
+  totalSuara: number | null;
+  suara: Record<string, number> | null;
+};
+
 type Hub = {
-  clients: Set<ReadableStreamDefaultController<Uint8Array>>;
-  lastPayload: string;
+  clients: Map<ReadableStreamDefaultController<Uint8Array>, Penonton>;
+  lastPayload: Record<Penonton, string>;
   timer: ReturnType<typeof setInterval> | null;
 };
 
@@ -48,7 +58,7 @@ export function __resetHubUntukTes() {
 async function bacaHasilDariDb(sesiId: string): Promise<RingkasanSuara> {
   const sesi = await prisma.sesiPemilihanLajnah.findUnique({
     where: { id: sesiId },
-    select: { status: true, rencanaTutupAt: true, ditutupAt: true },
+    select: { status: true, rencanaTutupAt: true, ditutupAt: true, _count: { select: { paslonList: true } } },
   });
   const counts = await prisma.suaraLajnah.groupBy({
     by: ["paslonId"],
@@ -67,14 +77,20 @@ async function bacaHasilDariDb(sesiId: string): Promise<RingkasanSuara> {
     ditutupAt: sesi?.ditutupAt?.toISOString() ?? null,
     totalSuara: total,
     suara,
+    hasilTerbukaAt: sesi ? waktuHasilTerbuka(sesi, sesi._count.paslonList, total)?.toISOString() ?? null : null,
     serverNow: new Date().toISOString(),
   };
+}
+
+export function saring(data: RingkasanSuara, untuk: Penonton, now = new Date()): Kiriman {
+  if (untuk === "layar" || !hasilRahasia(data.status, data.hasilTerbukaAt, now)) return data;
+  return { ...data, totalSuara: null, suara: null };
 }
 
 // Kunci deteksi perubahan: seluruh isi kecuali serverNow yang selalu berubah.
 // Tanpa ini, perbandingan payload tidak pernah sama sehingga broadcast
 // terjadi tiap tick walau tidak ada suara masuk.
-function kunciPerubahan(data: RingkasanSuara): string {
+function kunciPerubahan(data: Kiriman): string {
   return JSON.stringify({
     status: data.status,
     rencanaTutupAt: data.rencanaTutupAt,
@@ -87,18 +103,19 @@ function kunciPerubahan(data: RingkasanSuara): string {
 function getHub(sesiId: string): Hub {
   let hub = hubs.get(sesiId);
   if (!hub) {
-    hub = { clients: new Set(), lastPayload: "", timer: null };
+    hub = { clients: new Map(), lastPayload: { layar: "", santri: "" }, timer: null };
     hubs.set(sesiId, hub);
   }
   return hub;
 }
 
-function kirimKeKlien(sesiId: string, msg: string) {
+function kirimKeKlien(sesiId: string, msg: string, untuk?: Penonton) {
   const hub = hubs.get(sesiId);
   if (!hub) return;
   const data = enc.encode(msg);
   const mati: ReadableStreamDefaultController<Uint8Array>[] = [];
-  for (const c of hub.clients) {
+  for (const [c, penonton] of hub.clients) {
+    if (untuk && penonton !== untuk) continue;
     try {
       c.enqueue(data);
     } catch {
@@ -114,12 +131,18 @@ async function segarkanSesi(sesiId: string): Promise<boolean> {
   if (!hub || hub.clients.size === 0) return false;
   try {
     const data = await bacaHasilImpl(sesiId);
-    const kunci = kunciPerubahan(data);
-    if (kunci !== hub.lastPayload) {
-      hub.lastPayload = kunci;
-      kirimKeKlien(sesiId, `data: ${JSON.stringify(data)}\n\n`);
-      return true;
+    let berubah = false;
+    // Dibandingkan per penonton: suara baru tidak memicu kiriman ke santri,
+    // sehingga laju suara pun tidak bocor selama pemilihan.
+    for (const untuk of ["layar", "santri"] as const) {
+      const kiriman = saring(data, untuk);
+      const kunci = kunciPerubahan(kiriman);
+      if (kunci === hub.lastPayload[untuk]) continue;
+      hub.lastPayload[untuk] = kunci;
+      kirimKeKlien(sesiId, `data: ${JSON.stringify(kiriman)}\n\n`, untuk);
+      berubah = true;
     }
+    return berubah;
   } catch {
     // coba lagi di tick berikutnya
   }
@@ -172,23 +195,25 @@ function lepasKlien(sesiId: string, controller: ReadableStreamDefaultController<
 }
 
 // Bangun response SSE untuk satu sesi. Dipakai route stream santri & admin.
-export function buatStreamSSE(sesiId: string, req: Request): Response {
+export function buatStreamSSE(sesiId: string, req: Request, untuk: Penonton): Response {
   const hub = getHub(sesiId);
   pastikanPolling(sesiId);
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      hub.clients.add(controller);
+      hub.clients.set(controller, untuk);
       try {
         controller.enqueue(enc.encode("retry: 3000\n\n"));
       } catch { /* abaikan */ }
       // Kirim kondisi terkini langsung tanpa menunggu tick
       bacaHasilImpl(sesiId)
         .then((data) => {
-          const payload = JSON.stringify(data);
-          hub.lastPayload = kunciPerubahan(data);
+          const kiriman = saring(data, untuk);
+          // Jangan menimpa kunci yang ada: klien lain mungkin belum menerima
+          // perubahan ini dan masih menunggu siaran berikutnya.
+          hub.lastPayload[untuk] ||= kunciPerubahan(kiriman);
           try {
-            controller.enqueue(enc.encode(`data: ${payload}\n\n`));
+            controller.enqueue(enc.encode(`data: ${JSON.stringify(kiriman)}\n\n`));
           } catch { /* abaikan */ }
         })
         .catch(() => {});

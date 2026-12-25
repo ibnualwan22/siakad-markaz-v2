@@ -21,10 +21,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (denied) return denied;
   try {
     const { id } = await params;
-    const hasil = await tutupPemilihanLajnah(prisma, id);
-    // Dorong status TUTUP agar seremoni hitung mundur langsung mulai di layar acara.
+    const { totalSuara } = await tutupPemilihanLajnah(prisma, id);
+    // Dorong status TUTUP agar pengumuman langsung mulai di layar acara.
     jadwalkanBroadcast(id);
-    return NextResponse.json(hasil);
+    // Pemenang sengaja tidak dikirim: hasil diumumkan lebih dulu di layar acara.
+    return NextResponse.json({ success: true, totalSuara });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Gagal menutup pemilihan" },

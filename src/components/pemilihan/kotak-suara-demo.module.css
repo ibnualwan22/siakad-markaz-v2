@@ -20,8 +20,8 @@
 .kotak { list-style: none; margin: 0; padding: 0; }
 .nama, .angka { position: absolute; left: 0; top: 0; z-index: 1; width: var(--w, 200px); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; }
 .nama { transform: translate(calc(var(--x, -999px) - 50%), var(--y, 0px)); padding-inline: 4px; transition: opacity .5s; }
-.nama strong { font-size: clamp(12px, calc(7.4vw / var(--jumlah)), 30px); font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
-.nama span { font-size: clamp(11px, calc(5.8vw / var(--jumlah)), 23px); line-height: 1.35; color: #cfe3d9; overflow-wrap: anywhere; }
+.nama strong { font-size: clamp(12px, calc(7.4vw / var(--jumlah)), clamp(24px, 2vw, 40px)); font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+.nama span { font-size: clamp(11px, calc(5.8vw / var(--jumlah)), clamp(19px, 1.6vw, 32px)); line-height: 1.35; color: #cfe3d9; overflow-wrap: anywhere; }
 .angka { transform: translate(calc(var(--x, -999px) - 50%), calc(var(--y, 0px) - 100%)); text-shadow: 0 2px 14px #02201e; }
 .angka strong { font-size: clamp(26px, calc(13vw / var(--jumlah)), 64px); font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .angka span { font-size: clamp(11px, 1vw, 18px); line-height: 1.4; color: #dcebe2; }

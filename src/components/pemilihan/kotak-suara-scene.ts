@@ -5,9 +5,13 @@ export type PaslonKotak = { id: string; nomorUrut: number; fotoUrl: string | nul
 
 export type TampilanKotak = {
   /** Celah terbuka hanya saat memilih; setelah itu kotak disegel. */
-  mode: "tunggu" | "memilih" | "segel" | "tegang" | "buka" | "juara";
-  /** Kotak yang disorot, berdasarkan posisi pada daftar paslon. */
+  mode: "tunggu" | "memilih" | "segel" | "tegang" | "buka" | "juara" | "selesai";
+  /** Kotak di bawah lampu utama, berdasarkan posisi pada daftar paslon. */
   fokus: number | null;
+  /** Kotak yang disorot lampu tambahan tanpa memindahkan lampu utama. */
+  kilas: number | null;
+  /** Saat tegang, lampu berkeliling di kotak-kotak ini; kosong berarti semua. */
+  calon: number[];
 };
 
 export type KotakSuaraScene = {
@@ -84,7 +88,9 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
   utama.shadow.normalBias = 0.03;
   const sorot = new THREE.SpotLight(0xffedc4, 0, 18, 0.125, 0.5, 1.2);
   sorot.position.set(0, 8.5, 5.5);
-  scene.add(langit, utama, sorot, sorot.target);
+  const sorotKilas = new THREE.SpotLight(0xf4f8ff, 0, 18, 0.115, 0.5, 1.2);
+  sorotKilas.position.set(0, 8.5, 5.5);
+  scene.add(langit, utama, sorot, sorot.target, sorotKilas, sorotKilas.target);
   buang.push(utama.shadow);
 
   // ---- Panggung: tirai, meja bertaplak, dan umbul-umbul merah putih ----
@@ -92,10 +98,10 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
     simpan(new THREE.PlaneGeometry(60, 40)),
     simpan(new THREE.MeshStandardMaterial({ map: simpan(teksturTirai()), roughness: 0.95 })),
   );
-  tirai.position.set(0, 4, -4.5);
+  tirai.position.set(0, 18.2, -4.5);
   tirai.receiveShadow = true;
   const lantai = new THREE.Mesh(
-    simpan(new THREE.PlaneGeometry(60, 30)),
+    simpan(new THREE.PlaneGeometry(60, 90)),
     simpan(new THREE.MeshStandardMaterial({ color: 0x0b3a37, roughness: 0.9 })),
   );
   lantai.rotation.x = -Math.PI / 2;
@@ -190,11 +196,12 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
   const surat: { paslon: number; umur: number; asalX: number; asalZ: number; putar: number }[] = [];
   const antre: number[] = [];
 
-  let tampilan: TampilanKotak = { mode: "tunggu", fokus: null };
+  let tampilan: TampilanKotak = { mode: "tunggu", fokus: null, kilas: null, calon: [] };
   let kurangiGerak = opsi.kurangiGerak;
   let segel = 1;
   let redup = 0;
   let dekat = 0;
+  let terangKilas = 0;
   let fokusX = 0;
   let waktu = 0;
   let sebelumnya = 0;
@@ -203,6 +210,14 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
   let lebar = 1;
   let tinggi = 1;
   let jauh = 12;
+
+  /** Lampu singgah di tiap kotak bergantian, bolak-balik dari kiri ke kanan. */
+  function giliranSorot(calon: number[]) {
+    const daftar = calon.length ? calon : kotak.map((_, i) => i);
+    const putaran = Math.max(1, 2 * (daftar.length - 1));
+    const k = Math.floor(waktu / 0.55) % putaran;
+    return daftar[k < daftar.length ? k : putaran - k];
+  }
 
   function mendarat(paslon: number) {
     const target = kotak[paslon];
@@ -269,22 +284,28 @@ export function buatKotakSuaraScene(host: HTMLElement, opsi: Opsi): KotakSuaraSc
     suratMesh.count = surat.length;
     suratMesh.instanceMatrix.needsUpdate = true;
 
-    const { mode, fokus } = tampilan;
+    const { mode, fokus, kilas, calon } = tampilan;
     segel = menuju(segel, mode === "memilih" ? 0 : 1, mode === "memilih" ? 5 : 3.5);
     const tegang = mode === "tegang" && !kurangiGerak;
     if (tegang) perlu = true;
-    redup = menuju(redup, mode === "tegang" || mode === "buka" ? 1 : mode === "segel" ? 0.45 : mode === "juara" ? 0.55 : 0, 2.5);
+    redup = menuju(redup, mode === "tegang" || mode === "buka" ? 1 : mode === "segel" ? 0.45 : mode === "juara" ? 0.8 : mode === "selesai" ? 0.5 : 0, 2.5);
     dekat = menuju(dekat, fokus !== null && mode === "buka" ? 1 : 0, 2);
-    const tujuanX = tegang ? Math.sin(waktu * 1.9) * (lebarMeja / 2 - 1.2) : fokus !== null ? posisiX(fokus) : 0;
-    fokusX = menuju(fokusX, tujuanX, tegang ? 6 : 4.5);
+    const tujuanX = tegang ? posisiX(giliranSorot(calon)) : fokus !== null ? posisiX(fokus) : 0;
+    fokusX = menuju(fokusX, tujuanX, tegang ? 7 : 4.5);
     langit.intensity = 1.7 - redup * 1.25;
     utama.intensity = 2.7 - redup * 2.05;
-    sorot.intensity = redup * (tegang || fokus !== null ? 62 : 0);
+    sorot.intensity = redup * (tegang || fokus !== null ? 62 : 0) * (1 + (mode === "juara" ? 0.5 : 0) * redup);
     sorot.position.x = fokusX * 0.7;
     sorot.target.position.set(fokusX, 1.1, 0.2);
+    terangKilas = menuju(terangKilas, kilas !== null ? 1 : 0, 4);
+    sorotKilas.intensity = terangKilas * 38;
+    if (kilas !== null) {
+      sorotKilas.position.x = posisiX(kilas) * 0.7;
+      sorotKilas.target.position.set(posisiX(kilas), 1.1, 0);
+    }
 
     kotak.forEach((satu, i) => {
-      satu.angkat = menuju(satu.angkat, mode === "juara" && fokus === i ? 1 : 0, 2.2);
+      satu.angkat = menuju(satu.angkat, (mode === "juara" || mode === "selesai") && fokus === i ? 1 : 0, 2.2);
       if (satu.pantul > 0) {
         satu.pantul = Math.max(0, satu.pantul - dt * 3.2);
         perlu = true;

@@ -1,7 +1,8 @@
 "use client";
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Expand, ImagePlus, Play, RotateCcw, Square } from "lucide-react";
+import { Expand, ImagePlus, Play, RotateCcw, Square, Volume2, VolumeX } from "lucide-react";
+import { buatBunyi, type Bunyi } from "./kotak-suara-bunyi";
 import {
   angkaTerbuka, buatSuaraSimulasi, hitungNaik, tahapPengumuman, urutkanHasil,
   type SuaraSimulasi, type Tahap,
@@ -52,6 +53,7 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
   const rencanaRef = useRef<SuaraSimulasi[]>([]);
   const suaraRef = useRef<number[]>([]);
   const fotoRef = useRef<string[]>([]);
+  const bunyiRef = useRef<Bunyi | null>(null);
 
   const [sumber, setSumber] = useState("contoh");
   const [jumlahContoh, setJumlahContoh] = useState(4);
@@ -65,6 +67,7 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
   const [now, setNow] = useState(0);
   const [panel, setPanel] = useState(true);
   const [tanpa3D, setTanpa3D] = useState(false);
+  const [bersuara, setBersuara] = useState(true);
   const kurangiGerak = useSyncExternalStore(
     subscribeGerak,
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -100,6 +103,9 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
   }, []);
 
   const buka = () => {
+    bunyiRef.current ??= buatBunyi();
+    bunyiRef.current.aturSuara(bersuara);
+    bunyiRef.current.siapkan();
     suaraRef.current = paslon.map(() => 0);
     rencanaRef.current = buatSuaraSimulasi(paslon.length, pemilih, durasi * 1000);
     sceneRef.current?.kosongkan();
@@ -148,12 +154,19 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
       const lewat = kini - mulaiAt;
       const rencana = rencanaRef.current;
       while (rencana.length && rencana[0].saat <= Math.min(lewat, durasi * 1000)) masukkan(rencana.shift()!.paslon);
-      if (lewat >= durasi * 1000) tutup();
+      if (lewat >= durasi * 1000) {
+        bunyiRef.current?.habis();
+        tutup();
+      }
     }, 60);
     return () => clearInterval(timer);
   }, [status, mulaiAt, durasi, masukkan, tutup]);
 
-  useEffect(() => () => fotoRef.current.forEach((url) => URL.revokeObjectURL(url)), []);
+  useEffect(() => () => {
+    fotoRef.current.forEach((url) => URL.revokeObjectURL(url));
+    bunyiRef.current?.dispose();
+    bunyiRef.current = null;
+  }, []);
 
   const urutan = urutkanHasil(paslon.map((p, index) => ({ ...p, index, suara: hasil[index] ?? 0 })));
   const total = urutan.reduce((jumlah, p) => jumlah + p.suara, 0);
@@ -161,19 +174,38 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
   const sisaDetik = status === "MEMILIH" ? Math.max(0, Math.ceil((mulaiAt + durasi * 1000 - now) / 1000)) : durasi;
   const dibuka = tahap?.langkah === "peringkat" ? urutan[tahap.peringkat - 1] : null;
   const juara = urutan[0];
+  const juaraDiumumkan = tahap?.langkah === "juara" || tahap?.langkah === "kedua" || tahap?.langkah === "selesai";
 
   let mode: TampilanKotak["mode"] = "tunggu";
   let fokus: number | null = null;
+  let kilas: number | null = null;
+  let calon = "";
   if (status === "MEMILIH") mode = "memilih";
   else if (tahap?.langkah === "segel" || tahap?.langkah === "total" || tahap?.langkah === "kosong") mode = "segel";
   else if (tahap?.langkah === "tegang") mode = "tegang";
   else if (dibuka) { mode = "buka"; fokus = dibuka.index; }
-  else if (tahap?.langkah === "jelangJuara") { mode = "buka"; fokus = juara.index; }
-  else if (tahap?.langkah === "juara") { mode = "juara"; fokus = juara.index; }
+  else if (tahap?.langkah === "jelangJuara") {
+    // Lampu bolak-balik di dua kotak tersisa, urut posisi agar tidak memberi bocoran.
+    mode = "tegang";
+    calon = urutan.slice(0, 2).map((p) => p.index).sort((a, b) => a - b).join(",");
+  } else if (juaraDiumumkan) {
+    mode = tahap?.langkah === "selesai" ? "selesai" : "juara";
+    fokus = juara.index;
+    if (tahap?.langkah === "kedua") kilas = urutan[1].index;
+  }
 
   useEffect(() => {
-    sceneRef.current?.tampilkan({ mode, fokus });
-  }, [mode, fokus]);
+    sceneRef.current?.tampilkan({ mode, fokus, kilas, calon: calon ? calon.split(",").map(Number) : [] });
+  }, [mode, fokus, kilas, calon]);
+
+  useEffect(() => {
+    if (status === "MEMILIH" && sisaDetik > 0 && sisaDetik <= HITUNG_MUNDUR) bunyiRef.current?.detik(sisaDetik);
+  }, [status, sisaDetik]);
+
+  const gantiSuara = () => {
+    bunyiRef.current?.aturSuara(!bersuara);
+    setBersuara(!bersuara);
+  };
 
   const pilihFoto = (berkas: FileList | null) => {
     if (!berkas?.length) return;
@@ -197,6 +229,7 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
       <header className={styles.kop}>
         <p className={styles.acara}>{sesiDipilih?.judul ?? "Pemilihan Lajnah"}</p>
         <span className={styles.demo}>DEMO · suara buatan</span>
+        <button type="button" onClick={gantiSuara} aria-pressed={!bersuara} aria-label={bersuara ? "Matikan suara" : "Nyalakan suara"} title={bersuara ? "Matikan suara" : "Nyalakan suara"}>{bersuara ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
         <button type="button" onClick={layarPenuh} aria-label="Layar penuh" title="Layar penuh"><Expand size={18} /></button>
       </header>
 
@@ -212,19 +245,19 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
         {tahap?.langkah === "segel" && <div key="segel"><h1>Waktu habis.</h1><p>Semua kotak suara disegel.</p></div>}
         {tahap?.langkah === "kosong" && <div key="kosong"><h1>Belum ada suara masuk.</h1><p>Tidak ada pasangan yang bisa diumumkan.</p></div>}
         {tahap?.langkah === "total" && <div key="total"><strong className={styles.waktu} aria-hidden="true">{angkaId(hitungNaik(tahap.t, total))}</strong><p>{angkaId(total)} santri telah menitipkan amanahnya</p></div>}
-        {tahap?.langkah === "tegang" && <div key="tegang"><h1>Siapa yang paling dipercaya?</h1><p>Kita buka dari urutan paling bawah.</p></div>}
+        {tahap?.langkah === "tegang" && <div key="tegang"><h1>Mari kita lihat hasil pemilihan suara.</h1></div>}
         {dibuka && tahap?.langkah === "peringkat" && <div key={dibuka.id}><p>Peringkat {tahap.peringkat}</p><h1>{dibuka.rois} <span>&amp;</span> {dibuka.wakil}</h1></div>}
-        {tahap?.langkah === "jelangJuara" && <div key="jelang"><p>Peringkat 1</p><h1>Dan yang terpilih adalah…</h1></div>}
-        {tahap?.langkah === "juara" && (
+        {tahap?.langkah === "jelangJuara" && <div key="jelang"><h1>Dan yang terpilih adalah…</h1></div>}
+        {juaraDiumumkan && (
           <div key="juara" className={styles.juara}>
             <p>Pasangan terpilih nomor {juara.nomorUrut}</p>
             <h1>{juara.rois} <span>&amp;</span> {juara.wakil}</h1>
-            {urutan[1]?.suara === juara.suara && <p className={styles.seri}>Suara seri, ditentukan oleh nomor urut terkecil.</p>}
+            {tahap?.langkah === "selesai" && urutan[1]?.suara === juara.suara && <p className={styles.seri}>Suara seri, ditentukan oleh nomor urut terkecil.</p>}
           </div>
         )}
       </main>
 
-      {tahap?.langkah === "juara" && !kurangiGerak && (
+      {juaraDiumumkan && !kurangiGerak && (
         <div className={styles.konfeti} aria-hidden="true">
           {Array.from({ length: 48 }, (_, i) => <i key={i} style={{ "--kiri": `${(i * 37 + 5) % 100}%`, "--tunda": `${(i % 12) * 0.16}s`, "--geser": `${((i % 7) - 3) * 40}px` } as CSSProperties} />)}
         </div>
@@ -235,7 +268,7 @@ export default function KotakSuaraDemo({ sesi }: { sesi: SesiDemo[] }) {
           const peringkat = urutan.findIndex((u) => u.id === p.id) + 1;
           const nilai = angkaTerbuka(tahap, peringkat, hasil[index] ?? 0);
           return (
-            <li key={p.id} data-fokus={fokus === index} data-juara={tahap?.langkah === "juara" && peringkat === 1}>
+            <li key={p.id} data-fokus={fokus === index} data-juara={juaraDiumumkan && peringkat === 1}>
               <div ref={(el) => { angkaRef.current[index] = el; }} className={styles.angka}>
                 {nilai !== null && <><strong>{angkaId(nilai)}</strong><span>suara</span></>}
               </div>

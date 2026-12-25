@@ -48,7 +48,8 @@ Halaman `/pemilihan-lajnah/demo-kotak` (izin `lajnah_manage`) mencoba arah baru 
 
 - Setiap paslon mempunyai kotak bergaya kotak suara pemilu dengan foto paslon. Setiap suara langsung mengirim surat ke kotak paslonnya, tanpa angka. Pengguna memilih alur ini dengan sadar karena pemilihannya singkat (sekitar 5 menit) dan masa jabatannya sebulan.
 - Isi jendela kotak cepat tampak penuh sehingga hanya memberi kesan ramai atau sepi.
-- Setelah waktu habis: kotak disegel, jumlah suara disebut, lalu hasil dibuka dari peringkat terbawah sampai pasangan terpilih.
+- Sepuluh detik terakhir memakai bunyi peringatan yang makin rapat dan ditutup bunyi panjang. Bunyi dibuat di browser, dapat dimatikan, dan baru aktif setelah ada klik karena aturan browser. Di layar acara asli perlu tombol untuk mengaktifkannya.
+- Setelah waktu habis: kotak disegel, jumlah suara disebut, lalu hasil dibuka dari peringkat terbawah sampai peringkat 3. Peringkat 1 diumumkan sebelum peringkat 2 supaya juaranya tidak tertebak lebih dulu. Angka peringkat 2 menyusul dengan lampu tambahan sebentar, sementara lampu utama tetap di juara.
 - Suara di demo dibuat di browser dan tidak pernah ditulis ke database. Dari sesi yang ada, demo hanya membaca nama dan foto paslon.
 
 Saat diterapkan ke pemilihan asli, server perlu berhenti mengirim angka per paslon ke HP santri dan halaman admin selama pemilihan, dan menahan hasil sampai pengumuman di layar selesai. Langkah berikutnya yang diminta: karakter bernama pemilih yang mengantre ke kotak.

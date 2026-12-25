@@ -1,5 +1,7 @@
 // Aturan waktu layar "kotak suara": hasil disembunyikan selama pemilihan, lalu
-// dibuka dari peringkat terbawah. Murni hitungan, tanpa React maupun Three.js.
+// dibuka dari peringkat terbawah sampai peringkat 3. Peringkat 1 diumumkan
+// sebelum peringkat 2, karena menyebut juara 2 lebih dulu akan membocorkan
+// juaranya. Murni hitungan, tanpa React maupun Three.js.
 
 export type HasilPaslon = { id: string; nomorUrut: number; suara: number };
 
@@ -8,7 +10,9 @@ export const DURASI = {
   total: 4_000,
   tegang: 4_200,
   peringkat: 4_800,
-  jelangJuara: 3_600,
+  jelangJuara: 4_400,
+  juara: 5_400,
+  kedua: 4_600,
 } as const;
 
 /** Jeda setelah nama peringkat disebut sebelum angkanya mulai naik. */
@@ -16,7 +20,7 @@ export const JEDA_ANGKA = 900;
 const LAMA_ANGKA = 1_700;
 
 export type Tahap =
-  | { langkah: "segel" | "total" | "tegang" | "jelangJuara" | "juara" | "kosong"; t: number }
+  | { langkah: "segel" | "total" | "tegang" | "jelangJuara" | "juara" | "kedua" | "selesai" | "kosong"; t: number }
   | { langkah: "peringkat"; peringkat: number; t: number };
 
 /** Kebijakan yang sama dengan server: suara terbanyak, seri memakai nomor urut terkecil. */
@@ -34,22 +38,36 @@ export function tahapPengumuman(ms: number, jumlahPaslon: number, totalSuara: nu
   t -= DURASI.total;
   if (t < DURASI.tegang) return { langkah: "tegang", t };
   t -= DURASI.tegang;
-  for (let peringkat = jumlahPaslon; peringkat > 1; peringkat--) {
+  for (let peringkat = jumlahPaslon; peringkat > 2; peringkat--) {
     if (t < DURASI.peringkat) return { langkah: "peringkat", peringkat, t };
     t -= DURASI.peringkat;
   }
   if (t < DURASI.jelangJuara) return { langkah: "jelangJuara", t };
-  return { langkah: "juara", t: t - DURASI.jelangJuara };
+  t -= DURASI.jelangJuara;
+  if (t < DURASI.juara) return { langkah: "juara", t };
+  t -= DURASI.juara;
+  if (jumlahPaslon > 1 && t < DURASI.kedua) return { langkah: "kedua", t };
+  return { langkah: "selesai", t };
 }
 
 /** Angka yang boleh tampil untuk satu peringkat; null berarti masih rahasia. */
 export function angkaTerbuka(tahap: Tahap | null, peringkat: number, suara: number): number | null {
   if (!tahap) return null;
-  if (tahap.langkah === "juara") return peringkat === 1 ? hitungNaik(tahap.t, suara) : suara;
-  if (tahap.langkah === "jelangJuara") return peringkat > 1 ? suara : null;
-  if (tahap.langkah !== "peringkat" || peringkat < tahap.peringkat) return null;
-  if (peringkat > tahap.peringkat) return suara;
-  return tahap.t < JEDA_ANGKA ? null : hitungNaik(tahap.t - JEDA_ANGKA, suara);
+  const naik = (t: number) => (t < JEDA_ANGKA ? null : hitungNaik(t - JEDA_ANGKA, suara));
+  switch (tahap.langkah) {
+    case "peringkat":
+      return peringkat > tahap.peringkat ? suara : peringkat === tahap.peringkat ? naik(tahap.t) : null;
+    case "jelangJuara":
+      return peringkat > 2 ? suara : null;
+    case "juara":
+      return peringkat > 2 ? suara : peringkat === 1 ? naik(tahap.t) : null;
+    case "kedua":
+      return peringkat === 2 ? naik(tahap.t) : suara;
+    case "selesai":
+      return suara;
+    default:
+      return null;
+  }
 }
 
 export function hitungNaik(t: number, nilai: number): number {

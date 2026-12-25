@@ -4,6 +4,7 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { EXPLORE_RADIUS, type ExploreArea, type PointXZ } from "@/lib/markaz-explore";
 import type { SceneAsset, SceneDocument, SceneObject } from "@/lib/denah-scene";
 import { planLandmarks, type LandmarkSource } from "@/lib/denah-landmarks";
+import { createSurfaces } from "@/components/santri/denah-build-kit";
 import { createHouseLayer } from "@/components/santri/denah-house-layer";
 import { createLandmarkLayer } from "@/components/santri/denah-landmark-layer";
 import { createObjectLayer, disposeObject } from "@/components/santri/denah-objects";
@@ -34,8 +35,7 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
   let disposed = false, frame = 0, down: { x: number; y: number } | null = null, manipulated = false;
   let box: THREE.BoxHelper | null = null;
   const custom = createObjectLayer(render, name => callbacks.error(`Model ${name} belum berhasil dimuat. Coba muat ulang atau pilih aset lain.`));
-  const houses = createHouseLayer(render, name => callbacks.error(`Aset ${name} gagal dimuat. Rumah sementara ditampilkan; muat ulang untuk mencoba lagi.`));
-  const landmarks = createLandmarkLayer(render);
+  const surfaces = createSurfaces(), houses = createHouseLayer(surfaces, render), landmarks = createLandmarkLayer(surfaces, render);
   scene.add(houses.group, landmarks.group, landmarks.signs);
   const spawnMarker = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.2, 4), new THREE.MeshBasicMaterial({ color: 0xca9031 }));
   scene.add(custom.group, spawnMarker); spawnMarker.visible = false;
@@ -133,7 +133,7 @@ export function createEditorScene(host: HTMLDivElement, area: ExploreArea, callb
       disposed = true; cancelAnimationFrame(frame); observer.disconnect();
       canvas.removeEventListener("pointerdown", pointerDown, true); canvas.removeEventListener("pointerup", pointerUp); canvas.removeEventListener("keydown", keyDown); canvas.removeEventListener("webglcontextlost", contextLost);
       orbit.removeEventListener("change", render); transform.removeEventListener("change", render); transform.removeEventListener("dragging-changed", dragChanged); transform.removeEventListener("mouseUp", commitTransform);
-      orbit.dispose(); transform.dispose(); scene.remove(houses.group, landmarks.group, landmarks.signs); houses.dispose(); landmarks.dispose(); scene.remove(custom.group); custom.dispose(); disposeObject(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
+      orbit.dispose(); transform.dispose(); scene.remove(houses.group, landmarks.group, landmarks.signs); houses.dispose(); landmarks.dispose(); surfaces.dispose(); scene.remove(custom.group); custom.dispose(); disposeObject(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
     },
   };
 }

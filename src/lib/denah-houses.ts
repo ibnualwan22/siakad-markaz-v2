@@ -32,6 +32,6 @@ export function housePlacement(building: ExploreBuilding) {
     x: x + a * width / 2 * c + b * depth / 2 * s,
     z: z - a * width / 2 * s + b * depth / 2 * c,
   }));
-  return { id: building.id, x, z, width, depth, height, rotation, variant: building.id % 3, obstacle: makeObstacle(points) };
+  return { id: building.id, x, z, width, depth, height, rotation, obstacle: makeObstacle(points) };
 }
 export type HousePlacement = ReturnType<typeof housePlacement>;

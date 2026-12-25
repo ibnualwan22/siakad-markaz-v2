@@ -1,55 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BANNER_WIDTH, FENCE_MIN_WIDTH, GATE_WIDTH, type Landmark } from "@/lib/denah-landmarks";
+import { PLINTH, createBuilder, gableRoof, hipRoof, type Builder, type Surfaces } from "./denah-build-kit";
 
-const FLOOR = 3.2, PLINTH = 0.35;
+const FLOOR = 3.2;
 const STYLE = {
-  sakan: { title: "SAKAN", wall: 0xf3ead4, band: 0x0f766e, roof: 0xb5532f, board: "#0b5f58" },
+  sakan: { title: "SAKAN", wall: 0xf3ead4, band: 0x0f766e, roof: 0x1f7a5f, board: "#0b5f58" },
   maktab: { title: "MAKTAB", wall: 0xf6f5ef, band: 0x1d4f7c, roof: 0x8d9aa3, board: "#173f66" },
-  qoah: { title: "QOAH", wall: 0xf4eedf, band: 0x8a5a16, roof: 0x2f7d6b, board: "#6f4710" },
+  qoah: { title: "QOAH", wall: 0xf4eedf, band: 0x8a5a16, roof: 0x5d6873, board: "#6f4710" },
 } as const;
 const TRIM = 0xfaf7ef, GLASS = 0x355a68, WOOD = 0x6f4a2c, CONCRETE = 0xa7a294, METAL = 0x4a5558, LEAF = 0x3f8f52;
-
-/** Collects flat-coloured parts so that a whole building is a single draw call. */
-function builder() {
-  const parts: THREE.BufferGeometry[] = [];
-  function add(geometry: THREE.BufferGeometry, color: number) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    if (g !== geometry) geometry.dispose();
-    g.deleteAttribute("uv");
-    const paint = new THREE.Color(color), colors = new Float32Array(g.getAttribute("position").count * 3);
-    for (let i = 0; i < colors.length; i += 3) paint.toArray(colors, i);
-    g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); parts.push(g);
-  }
-  /** Box standing on `y`, centred on x and z. */
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: number) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), color);
-  function faces(points: [number, number, number][][], color: number) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(points.flatMap(p => p.length === 4 ? [p[0], p[1], p[2], p[0], p[2], p[3]] : p).flat(), 3));
-    g.computeVertexNormals(); add(g, color);
-  }
-  return { add, box, faces, merge() { const g = mergeGeometries(parts, false)!; parts.forEach(p => p.dispose()); return g; } };
-}
-type Builder = ReturnType<typeof builder>;
-
-function hipRoof(b: Builder, w: number, d: number, z: number, y: number, color: number) {
-  const x = w / 2 + 0.55, s = d / 2 + 0.55, rise = Math.min(2.6, Math.min(x, s) * 0.55), top = y + rise;
-  const rx = Math.max(0, x - s), rz = Math.max(0, s - x);
-  b.box(x * 2, 0.16, s * 2, 0, y - 0.14, z, TRIM);
-  b.faces([
-    [[-x, y, z + s], [x, y, z + s], [rx, top, z + rz], [-rx, top, z + rz]],
-    [[x, y, z - s], [-x, y, z - s], [-rx, top, z - rz], [rx, top, z - rz]],
-    [[x, y, z + s], [x, y, z - s], [rx, top, z - rz], [rx, top, z + rz]],
-    [[-x, y, z - s], [-x, y, z + s], [-rx, top, z + rz], [-rx, top, z - rz]],
-  ], color);
-}
-function gableRoof(b: Builder, w: number, d: number, z: number, y: number, color: number, wall: number) {
-  const x = w / 2 + 0.5, s = d / 2 + 0.5, top = y + Math.min(3, s * 0.6);
-  b.faces([[[-x, y - 0.05, z + s], [x, y - 0.05, z + s], [x, top, z], [-x, top, z]], [[x, y - 0.05, z - s], [-x, y - 0.05, z - s], [-x, top, z], [x, top, z]]], color);
-  const e = w / 2, t = top - 0.25;
-  b.faces([[[e, y, z + d / 2], [e, y, z - d / 2], [e, t, z]], [[-e, y, z - d / 2], [-e, y, z + d / 2], [-e, t, z]]], wall);
-  b.box(x * 2, 0.14, 0.3, 0, top - 0.05, z, TRIM);
-}
 
 /** Window or door panel on one wall: 0 front, 1 right, 2 back, 3 left. */
 function panel(b: Builder, side: number, half: [number, number], z: number, u: number, y: number, w: number, h: number, thick: number, color: number) {
@@ -64,7 +24,7 @@ function windowAt(b: Builder, side: number, half: [number, number], z: number, u
 
 /** Local frame: origin at the plot centre, front towards +z, metres. */
 function buildLandmark(l: Landmark) {
-  const b = builder(), style = STYLE[l.kind], body = l.body!, w = body.width, d = body.depth;
+  const b = createBuilder(), style = STYLE[l.kind], body = l.body!, w = body.width, d = body.depth;
   const z = -l.yard / 2, half: [number, number] = [w / 2, d / 2], front = z + d / 2, eaves = PLINTH + l.floors * FLOOR;
   b.box(w, eaves, d, 0, 0, z, style.wall);
   b.box(w + 0.08, PLINTH, d + 0.08, 0, 0, z, CONCRETE);
@@ -90,7 +50,7 @@ function buildLandmark(l: Landmark) {
 
   let signY = PLINTH + 2.55, signZ = front + 0.12;
   if (l.kind === "sakan") {
-    hipRoof(b, w, d, z, eaves, style.roof);
+    hipRoof(b, w, d, z, eaves, style.roof, TRIM);
     // Terrace: raised floor, canopy and posts; the yard in front of it stays open.
     const deep = Math.min(2, l.yard * 0.6), wide = w * 0.92, edge = front + deep;
     b.box(wide, PLINTH * 0.6, deep, 0, 0, front + deep / 2, 0xc9b79a);
@@ -124,7 +84,7 @@ function buildLandmark(l: Landmark) {
     b.box(Math.min(w * 0.7, 4), 0.16, 1.1, 0, PLINTH + 2.5, front + 0.55, style.band);
     signY = l.floors > 1 ? PLINTH + 2.7 : eaves - 0.02; signZ = front + (l.floors > 1 ? 1.12 : 0.24);
   } else {
-    gableRoof(b, w, d, z, eaves, style.roof, style.wall);
+    gableRoof(b, w, d, z, eaves, style.roof, style.wall, TRIM);
     for (let i = 0; i <= bays; i++) {
       const x = -w / 2 + i * w / bays;
       if (Math.abs(x) > door / 2 + 0.2) b.box(0.22, eaves, 0.18, x, 0, front + 0.05, TRIM);
@@ -132,7 +92,7 @@ function buildLandmark(l: Landmark) {
     // Clear of the roof overhang on one floor, below it on more.
     signY = l.floors > 1 ? PLINTH + 2.6 : eaves - 0.3; signZ = front + (l.floors > 1 ? 0.18 : 0.6);
   }
-  return { geometry: b.merge(), sign: { y: signY, z: signZ, width: Math.min(w * 0.75, 6) } };
+  return { body: b.body()!, roof: b.roof(), sign: { y: signY, z: signZ, width: Math.min(w * 0.75, 6) } };
 }
 
 const CANVAS = 512, BOARD = 336, STRIP = 96;
@@ -170,18 +130,16 @@ function board(width: number, height: number, top: number, bottom: number) {
 }
 
 const BANNER_TOP = 8;
-export function createLandmarkLayer(changed: () => void = () => {}) {
+export function createLandmarkLayer(surfaces: Surfaces, changed: () => void = () => {}) {
   const group = new THREE.Group(), signs = new THREE.Group(), byBuilding = new Map<number, THREE.Object3D>();
-  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   let current = "";
   function clear() {
-    // `paint` is shared by every landmark and lives until the layer is disposed.
     for (const root of [group, signs]) {
       root.traverse(node => {
         const mesh = node as THREE.Mesh; if (!mesh.isMesh) return;
         mesh.geometry.dispose();
-        const material = mesh.material as THREE.MeshBasicMaterial;
-        if (mesh.material !== paint) { material.map?.dispose(); material.dispose(); }
+        // Surfaces belong to the scene; only the name textures are owned here.
+        if (mesh.material instanceof THREE.MeshBasicMaterial) { mesh.material.map?.dispose(); mesh.material.dispose(); }
       });
       root.clear();
     }
@@ -201,7 +159,9 @@ export function createLandmarkLayer(changed: () => void = () => {}) {
         const material = l.body || l.banner ? new THREE.MeshBasicMaterial({ map: nameTexture(l), toneMapped: false }) : null;
         const plates: THREE.BufferGeometry[] = [];
         if (l.body) {
-          const built = buildLandmark(l), root = new THREE.Mesh(built.geometry, paint);
+          const built = buildLandmark(l), root = new THREE.Mesh(built.body, surfaces.body);
+          if (built.roof) root.add(new THREE.Mesh(built.roof, surfaces.roof));
+          root.traverse(node => { node.castShadow = node.receiveShadow = true; });
           const s = Math.sin(l.body.rotation), c = Math.cos(l.body.rotation);
           // Geometry is relative to the plot, which extends beyond the walls by the yard.
           root.position.set(l.body.x + s * l.yard / 2, 0, l.body.z + c * l.yard / 2); root.rotation.y = l.body.rotation;
@@ -214,17 +174,18 @@ export function createLandmarkLayer(changed: () => void = () => {}) {
           const place = new THREE.Matrix4().makeRotationY(rotation).setPosition(x, 0, z);
           // Across the road, so the name reads from both walking directions like a shop sign.
           for (const side of [-1, 1]) plates.push(board(BANNER_WIDTH, height, 1, 1 - BOARD / CANVAS).translate(0, middle, 0.17).rotateY(side * Math.PI / 2).translate(0, 0, shift).applyMatrix4(place));
-          const b = builder();
+          const b = createBuilder();
           b.add(new THREE.CylinderGeometry(0.1, 0.13, BANNER_TOP + 0.25, 10).translate(0, (BANNER_TOP + 0.25) / 2, 0), METAL);
           b.box(0.32, height + 0.16, BANNER_WIDTH + 0.16, 0, middle - height / 2 - 0.08, shift, TRIM);
           b.box(0.5, 0.3, 0.5, 0, 0, 0, CONCRETE);
           b.add(new THREE.SphereGeometry(0.17, 10, 8).translate(0, BANNER_TOP + 0.35, 0), 0xf4c95d);
-          signs.add(new THREE.Mesh(b.merge().applyMatrix4(place), paint));
+          const pole = new THREE.Mesh(b.body()!.applyMatrix4(place), surfaces.body);
+          pole.castShadow = pole.receiveShadow = true; signs.add(pole);
         }
         if (material) { const merged = mergeGeometries(plates, false)!; plates.forEach(p => p.dispose()); signs.add(new THREE.Mesh(merged, material)); }
       }
       changed();
     },
-    dispose() { clear(); paint.dispose(); },
+    dispose: clear,
   };
 }

@@ -75,6 +75,8 @@ export function createCharacter() {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.52, 24), new THREE.MeshBasicMaterial({ color: 0x152c26, transparent: true, opacity: 0.25, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.04; avatar.add(shadow);
 
+  // The soft disc above is its own shadow; trees and houses still shade the body.
+  body.traverse(node => { node.receiveShadow = true; });
   let blend = 0, time = 0;
   function drape(swing: number) {
     const position = cloth.getAttribute("position");

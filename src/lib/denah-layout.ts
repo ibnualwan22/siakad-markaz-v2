@@ -7,7 +7,7 @@ export const HOUSE_SETBACK = 1;
 export const ROAD_CLEARANCE = 0.6;
 /** A house facing an open road is pulled forward when its gap is at most this. */
 export const HOUSE_MAX_PULL = 25;
-/** Houses this close to a road use the detailed models. */
+/** Houses this close to a road are drawn with full detail. */
 const ROADSIDE = 4;
 const SNAP_LIMIT = Math.PI / 6;
 
@@ -96,7 +96,17 @@ function createIndex<T extends Rect>(size = 30) {
   };
 }
 
-export interface HouseSlot extends HousePlacement { roadside: boolean }
+/** Is there room for something `size` metres wide, `gap` metres away from every road? */
+export function createFreeSpace(area: ExploreArea, taken: Rect[]) {
+  const segments = roadSegments(area), index = createIndex<Rect>();
+  taken.forEach(r => index.add(r));
+  return (p: PointXZ, size: number, gap: number) => {
+    const spot = { x: p.x, z: p.z, width: size, depth: size, rotation: 0 };
+    return !index.hits(spot) && clearance(spot, segments, gap) >= gap;
+  };
+}
+
+export interface HouseSlot extends HousePlacement { roadside: boolean; floors: number }
 /** `dropped` holds duplicate footprints drawn inside a larger building. */
 interface Layout { houses: HouseSlot[]; byId: Map<number, HouseSlot>; dropped: number[] }
 const layouts = new WeakMap<ExploreArea, Layout>();
@@ -137,7 +147,7 @@ export function tidyHouses(area: ExploreArea): Layout {
     const found = (firstRow ? alongRoad(rect, local, free) : null) ?? nearby(rect, free);
     if (!found) { dropped.push(rect.id); continue; }
     const roadside = clearance(found, local, ROADSIDE + 1) <= ROADSIDE;
-    const slot = { ...rect, ...found, obstacle: makeObstacle(rectPoints(found)), roadside, height: houseHeight(rect, roadside) };
+    const slot = { ...rect, ...found, obstacle: makeObstacle(rectPoints(found)), roadside, floors: houseFloors({ ...rect, ...found }, roadside) };
     placed.add(slot); byId.set(slot.id, slot);
   }
   const layout = { byId, dropped, houses: area.buildings.flatMap(b => byId.get(b.id) ?? []) };
@@ -176,8 +186,10 @@ function nearby(r: Rect, free: (r: Rect) => boolean): Rect | null {
   return null;
 }
 
-/** Map heights cover the walls only: add the roof, and the second floor drawn on variant C. */
-function houseHeight(p: HousePlacement, roadside: boolean) { return p.height + 1.2 + (roadside && p.variant === 2 && p.height < 6 ? 2.4 : 0); }
+/** Floors are missing from the map, so a few larger roadside homes get a second one. */
+function houseFloors(p: Rect & { id: number; height: number }, roadside: boolean) {
+  return Math.max(Math.round(p.height / 3.2), roadside && p.width * p.depth > 65 && p.id % 5 === 0 ? 2 : 1);
+}
 
 const originals = new WeakMap<HouseSlot, HouseSlot>();
 
@@ -193,7 +205,7 @@ export function visibleHouses(area: ExploreArea, hidden: Set<number>, blockers: 
   for (const house of shown) if (blocked(house)) {
     let original = originals.get(house);
     if (!original) {
-      original = { ...face(housePlacement(sources.get(house.id)!), segments).rect, roadside: house.roadside, height: house.height };
+      original = { ...face(housePlacement(sources.get(house.id)!), segments).rect, roadside: house.roadside, floors: house.floors };
       originals.set(house, original);
     }
     if (!blocked(original) && clearance(original, segments, ROAD_CLEARANCE) >= ROAD_CLEARANCE && !kept.some(h => rectsOverlap(h, original))) kept.push(original);

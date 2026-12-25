@@ -1,16 +1,20 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  EXPLORE_RADIUS, isWalkable, movePlayer, movementVector, nearestRoad, toLocal,
+  EXPLORE_RADIUS, isWalkable, makeObstacle, movePlayer, movementVector, nearestRoad, toLocal,
   type ExploreArea, type Obstacle, type PointXZ,
 } from "@/lib/markaz-explore";
 
-import { EMPTY_SCENE, objectObstacles, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
+import { EMPTY_SCENE, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
 import { planLandmarks } from "@/lib/denah-landmarks";
+import { rectPoints } from "@/lib/denah-layout";
+import { TRUNK_WIDTH, planTrees } from "@/lib/denah-trees";
+import { createSurfaces, grainTexture, metreUv } from "./denah-build-kit";
 import { createCharacter } from "./denah-character";
 import { createHouseLayer } from "./denah-house-layer";
 import { createLandmarkLayer } from "./denah-landmark-layer";
 import { createObjectLayer } from "./denah-objects";
+import { createTreeLayer } from "./denah-tree-layer";
 
 export interface ExploreLocation {
   id: string; nama: string; latitude: number; longitude: number; sakan?: string | null; lantai?: number;
@@ -72,6 +76,21 @@ function label(text: string) {
   return sprite;
 }
 
+/** Shadows cover this far around the character; the rest fades into plain daylight. */
+const SHADOW_RANGE = 48, SHADOW_STEP = 6;
+/** Below about 22 fps the scene drops detail one step at a time. */
+const SLOW_FRAME = 45, SLOW_SAMPLE = 45;
+
+/** Dome that follows the camera: pale at the horizon, matching the fog. */
+function createSky(horizon: number) {
+  const g = new THREE.SphereGeometry(230, 24, 12), p = g.getAttribute("position"), colors = new Float32Array(p.count * 3);
+  const low = new THREE.Color(horizon), high = new THREE.Color(0x5f9fd6), mix = new THREE.Color();
+  for (let i = 0; i < p.count; i++) mix.copy(low).lerp(high, Math.pow(THREE.MathUtils.clamp(p.getY(i) / 230, 0, 1), 0.6)).toArray(colors, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  sky.renderOrder = -1; sky.frustumCulled = false; return sky;
+}
+
 /** No location API, per-frame React updates, remote textures, or continuous hidden-tab rendering. */
 export function createExploreScene(
   host: HTMLDivElement,
@@ -88,11 +107,14 @@ export function createExploreScene(
   if (!spawn) throw new Error("Titik awal jalan tidak tersedia.");
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
   const scene = new THREE.Scene();
-  const sky = 0xdbe8e3;
-  scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 80, 245);
+  const horizon = 0xd3e4ec;
+  scene.fog = new THREE.Fog(horizon, 90, 225);
+  const sky = createSky(horizon); scene.add(sky);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  // The neighbourhood stands still, so its shadow map is only redrawn when the character has moved on.
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
   const canvas = renderer.domElement;
   canvas.tabIndex = 0; canvas.setAttribute("aria-label", "Jelajah Markaz 3D. WASD atau panah untuk berjalan, Shift untuk berlari, R kembali ke awal. Geser untuk memutar kamera.");
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px";
@@ -100,9 +122,14 @@ export function createExploreScene(
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
   const collisionMeshes: THREE.Object3D[] = [];
   const markers = new THREE.Group();
-  const custom = createObjectLayer(() => {}, onAssetError);
+  const sun = new THREE.DirectionalLight(0xfff0d6, 3.1), shadowAt = { x: Infinity, z: Infinity };
+  const custom = createObjectLayer(() => {
+    custom.group.traverse(node => { node.castShadow = node.receiveShadow = true; });
+    shadowAt.x = Infinity;
+  }, onAssetError);
   let houses: ReturnType<typeof createHouseLayer> | undefined;
-  const landmarks = createLandmarkLayer();
+  const surfaces = createSurfaces(), landmarks = createLandmarkLayer(surfaces), trees = createTreeLayer();
+  let slowFrames = 0, sampled = 0, detail = 2;
   let pois: (ExploreLocation & PointXZ & { marker: THREE.Group })[] = [];
   let disposed = false, failed = false, paused = false, running = false;
   let position = { ...spawn.point }, heading = spawn.heading, yaw = spawn.heading + Math.PI;
@@ -127,6 +154,7 @@ export function createExploreScene(
     canvas.removeEventListener("webglcontextlost", contextLost);
     if (houses) { scene.remove(houses.group); houses.dispose(); }
     scene.remove(landmarks.group, landmarks.signs); landmarks.dispose();
+    scene.remove(trees.group); trees.dispose(); surfaces.dispose(); sun.dispose();
     scene.remove(custom.group); custom.dispose();
     disposeTree(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
   };
@@ -180,16 +208,38 @@ export function createExploreScene(
     const plan = planLandmarks(area, layout, items);
     houses!.sync(plan.houses); landmarks.sync(plan.landmarks);
     const solid = plan.landmarks.flatMap(l => l.obstacles);
+    const planted = planTrees(area, plan.houses, plan.landmarks, [...layout.objects.map(objectRect), { ...spawn!.point, width: 4, depth: 4, rotation: 0 }]);
+    trees.sync(planted); shadowAt.x = Infinity;
+    const trunks = planted.map(t => makeObstacle(rectPoints({ x: t.x, z: t.z, width: TRUNK_WIDTH, depth: TRUNK_WIDTH, rotation: 0 })));
     // A fence or pole must never trap a character that is already standing there.
-    obstacles = [...plan.houses.map(h => h.obstacle), ...placedObstacles, ...solid.filter(o => isWalkable(spawn!.point, [o]))];
+    obstacles = [...plan.houses.map(h => h.obstacle), ...placedObstacles, ...trunks, ...solid.filter(o => isWalkable(spawn!.point, [o]))];
     if (!isWalkable(position, obstacles)) reset();
     return new Set(plan.landmarks.filter(l => l.banner).map(l => l.id));
+  }
+
+  function moveSun() {
+    if (Math.hypot(position.x - shadowAt.x, position.z - shadowAt.z) < SHADOW_STEP) return;
+    shadowAt.x = position.x; shadowAt.z = position.z;
+    sun.target.position.set(position.x, 0, position.z); sun.position.set(position.x - 55, 80, position.z + 42);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  /** Slow devices first lose sharpness, then shadows; movement stays usable. */
+  function adapt(elapsed: number) {
+    if (!detail || elapsed > 500) return;
+    sampled++; if (elapsed > SLOW_FRAME) slowFrames++;
+    if (sampled < SLOW_SAMPLE) return;
+    if (slowFrames > sampled * 0.6) {
+      detail--;
+      if (detail === 1) { renderer.setPixelRatio(1); resize(); } else sun.castShadow = false;
+    }
+    sampled = slowFrames = 0;
   }
 
   function tick(now: number) {
     if (disposed || failed || document.hidden) return;
     frame = requestAnimationFrame(tick);
     if (lastFrame && now - lastFrame < 32) return;
+    if (lastFrame) adapt(now - lastFrame);
     const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 1 / 30); lastFrame = now;
     let moved = 0;
     if (!paused) {
@@ -225,13 +275,20 @@ export function createExploreScene(
       const first = near[0], d = first ? Math.hypot(first.x - position.x, first.z - position.z) : Infinity;
       onStatus({ ...position, heading, yaw, road: nearestRoad(position, area.roads)?.road.name ?? "Area Markaz", atEdge: Math.hypot(position.x, position.z) > EXPLORE_RADIUS - 4, nearby: first && d < 65 ? { id: first.id, name: first.nama, distance: Math.round(d) } : null });
     }
+    sky.position.copy(camera.position); moveSun();
     renderer.render(scene, camera);
   }
 
   try {
-    scene.add(new THREE.HemisphereLight(0xf4f6e8, 0x7e9582, 2.5));
-    const sun = new THREE.DirectionalLight(0xffe8c6, 2.6); sun.position.set(-80, 130, 65); scene.add(sun);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0x9eae88, roughness: 1 }));
+    scene.add(new THREE.HemisphereLight(0xdcebf7, 0x9a9274, 1.9));
+    // Phones get a smaller shadow map; both cover the same area.
+    const mapSize = window.matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
+    sun.castShadow = true; sun.shadow.mapSize.set(mapSize, mapSize); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.08;
+    Object.assign(sun.shadow.camera, { left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 220 });
+    scene.add(sun, sun.target);
+    const grass = grainTexture(205, 110, 512, 26); grass.repeat.set(120, 120);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0x93a565, roughness: 1, map: grass }));
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; scene.add(ground);
 
     // Flat segment strips and round joins preserve road intersections without Catmull-Rom shortcuts.
@@ -252,11 +309,13 @@ export function createExploreScene(
           g.translate(p.x, shoulder ? 0.001 : 0.026, p.z); parts.push(g);
         }
       }
-      addMerged(scene, parts, new THREE.MeshStandardMaterial({ color: shoulder ? 0xc5c2ad : 0x737d75, roughness: 1 }));
+      const surface = new THREE.MeshStandardMaterial({ color: shoulder ? 0xb9aa8a : 0x71747a, roughness: 1, map: grainTexture(215, shoulder ? 90 : 70) });
+      const mesh = addMerged(scene, parts, surface);
+      if (mesh) { metreUv(mesh.geometry, 0.3); mesh.receiveShadow = true; } else surface.map!.dispose();
     }
 
-    houses = createHouseLayer(() => {}, onAssetError);
-    scene.add(houses.group, landmarks.group, landmarks.signs); collisionMeshes.push(houses.group, landmarks.group);
+    houses = createHouseLayer(surfaces);
+    scene.add(trees.group, houses.group, landmarks.group, landmarks.signs); collisionMeshes.push(houses.group, landmarks.group);
     arrange([]);
 
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));

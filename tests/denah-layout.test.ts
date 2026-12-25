@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import area from "../public/maps/markaz-area.json";
 import { HOUSE_SETBACK, ROAD_CLEARANCE, rectsOverlap, roadClearance, tidyHouses, toWorld, visibleHouses } from "../src/lib/denah-layout";
 import { BANNER_WIDTH, landmarkKind, planLandmarks, type LandmarkSource } from "../src/lib/denah-landmarks";
+import { planTrees } from "../src/lib/denah-trees";
 import { EMPTY_SCENE, newSceneObject, sceneHouses, sceneSpawn, type SceneDocument } from "../src/lib/denah-scene";
 import { MARKAZ_ORIGIN, isWalkable, type ExploreArea, type PointXZ } from "../src/lib/markaz-explore";
 
@@ -90,5 +91,21 @@ test("landmarks across the real map keep every banner and wall off the roads", (
   for (const l of landmarks) {
     assert.ok(roadClearance(area, l.body!) >= ROAD_CLEARANCE - 1e-6);
     if (l.banner) assert.ok(roadClearance(area, { ...l.banner, width: 0.4, depth: 0.4 }) > 0);
+  }
+});
+
+test("trees stay off roads, houses, banners and the view of every sakan", () => {
+  const places = tidyHouses(area).houses.filter(h => h.roadside && Math.hypot(h.x, h.z) < 120).slice(0, 8).map(h => pin(String(h.id), h, { sakan: `S${h.id}` }));
+  const plan = planLandmarks(area, EMPTY_SCENE, places), trees = planTrees(area, plan.houses, plan.landmarks, []);
+  assert.ok(trees.length > 150 && trees.length < 900, `${trees.length} trees`);
+  assert.deepEqual(trees, planTrees(area, plan.houses, plan.landmarks, []), "every visitor sees the same trees");
+  for (const tree of trees) {
+    const trunk = { x: tree.x, z: tree.z, width: 0.4, depth: 0.4, rotation: 0 };
+    assert.ok(roadClearance(area, trunk) > 1.4);
+    assert.ok(!plan.houses.some(h => rectsOverlap(h, trunk)));
+    for (const l of plan.landmarks) {
+      assert.ok(!rectsOverlap({ ...l.body!, ...toWorld(l.body!, 0, 3), depth: l.body!.depth + 6 }, trunk));
+      if (l.banner) assert.ok(Math.hypot(l.banner.x - tree.x, l.banner.z - tree.z) > 4.5);
+    }
   }
 });

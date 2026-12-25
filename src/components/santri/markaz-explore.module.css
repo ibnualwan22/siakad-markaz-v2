@@ -1,7 +1,7 @@
 .explorer { position: absolute; inset: 0; overflow: hidden; background: #dbe8e3; color: #183e33; font-family: inherit; }
 .scene { position: absolute; inset: 0; }
 .scene canvas:focus-visible { outline: 2px solid #287b59; }
-.identity { position: absolute; left: 24px; top: 24px; pointer-events: none; text-shadow: 0 1px 8px #e9f0e5; }
+.identity { position: absolute; left: 24px; top: 24px; pointer-events: none; padding: 10px 14px; background: #fbfcf2e0; border-radius: 14px; box-shadow: 0 3px 18px #23403412; }
 .eyebrow { font-size: 10px; letter-spacing: .2em; font-weight: 800; }
 .identity h1 { margin: 3px 0 7px; font-size: 24px; font-weight: 750; line-height: 1.2; letter-spacing: -.04em; }
 .virtual { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
@@ -26,7 +26,7 @@
 .knob { width: 47px; height: 47px; border-radius: 50%; background: #f9fbf2eb; border: 1px solid white; box-shadow: 0 3px 12px #26433330; pointer-events: none; }
 .joystickArrow { position: absolute; top: 7px; opacity: .5; }
 .walkingInfo { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding-bottom: 7px; }
-.street { text-align: center; font-size: 12px; font-weight: 700; text-shadow: 0 1px 5px #ffffff, 0 1px 12px #ffffff; }
+.street { text-align: center; font-size: 12px; font-weight: 700; align-self: center; padding: 3px 10px; background: #fbfcf2e0; border-radius: 999px; }
 .nearby { background: #f9fbf0ed; border: 1px solid #ffffffb3; padding: 10px 12px; border-radius: 10px; display: flex; align-items: center; gap: 7px; max-width: 300px; min-height: 42px; font-size: 12px; font-weight: 650; box-shadow: 0 3px 14px #26433312; }
 .nearby span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nearby svg, .nearby small { flex-shrink: 0; }

@@ -86,7 +86,7 @@ diunggah sendiri oleh pengguna melalui editor; bukan prasyarat perubahan rumah i
 ## Penataan rumah dan bangunan Markaz (25 Desember 2026)
 
 Keputusan pengguna: hanya bangunan yang terhubung dengan web (sakan, maktab, qoah) yang
-dibuat khusus. Rumah lain tetap seperti sebelumnya, tetapi dirapikan. Teras dan halaman
+dibuat khusus. Rumah lain tetap rumah sederhana tanpa teras, tetapi dirapikan. Teras dan halaman
 hanya untuk sakan, dan setiap sakan diberi tiang banner besar bertuliskan namanya.
 
 **Rumah warga** (`src/lib/denah-layout.ts`). Baris pertama menghadap dan sejajar jalan
@@ -106,4 +106,20 @@ bangunan terdekat dalam jarak 25 meter:
 Bangunan yang sudah ditempatkan admin di Editor 3D tidak diganti; sakan di situ hanya
 mendapat banner. Rumah warga yang bertabrakan dengan bangunan admin atau titik awal
 kembali ke posisi asli, atau tidak digambar bila tetap bertabrakan. Editor menampilkan
-penataan yang sama dengan jelajah.
+bangunan yang sama dengan jelajah, tanpa pohon dan bayangan.
+
+### Suasana kampung
+
+Atas permintaan pengguna, seluruh rumah warga memakai atap genteng dan dinding beragam
+warna yang dibuat dari kode (`denah-house-layer.ts`), menggantikan model Kenney sebagai
+rumah dasar. Model Kenney tetap tersedia di koleksi aset editor. Sakan dibedakan dengan
+atap hijau, pagar, dan banner. Jumlah lantai rumah warga adalah ilustrasi.
+
+Pohon (`denah-trees.ts`) ditempatkan otomatis di celah tepi jalan dan tanah kosong, bukan
+hasil survei. Pohon tidak menutupi bagian depan sakan, maktab, qoah, atau banner. Daun di
+antara kamera dan karakter memudar agar pandangan tidak terhalang.
+
+Bayangan hanya dihitung sekitar 48 meter dari karakter dan digambar ulang setiap karakter
+berpindah 6 meter. HP memakai peta bayangan lebih kecil. Bila perangkat terus di bawah
+sekitar 22 fps, ketajaman diturunkan, lalu bayangan dimatikan. Performa di HP fisik tetap
+perlu diperiksa.

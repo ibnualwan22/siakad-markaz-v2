@@ -42,7 +42,6 @@ test("all real footprints have finite house transforms and a safe spawn", () => 
     const p = housePlacement(building);
     assert.ok([p.x, p.z, p.width, p.depth, p.height, p.rotation].every(Number.isFinite));
     assert.ok(p.width > 0 && p.height > 0 && p.depth > 0);
-    assert.ok([0, 1, 2].includes(p.variant));
   }
   const spawn = sceneSpawn(area, EMPTY_SCENE);
   assert.ok(spawn);

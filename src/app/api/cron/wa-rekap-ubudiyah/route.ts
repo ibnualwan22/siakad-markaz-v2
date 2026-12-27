@@ -191,8 +191,8 @@ export async function GET(request: NextRequest) {
       if (!riwayat) continue;
       const santri = santriById.get(riwayat.santriId);
       if (!santri || !santri.nama) continue;
-      // KSU hanya tampil di rekap web, tidak di pesan WA.
-      if (santri.kategori === "KSU") continue;
+      // KSU ikut tampil di pesan WA (Arabiyah maupun Turats),
+      // sama seperti santri lain.
       // Santri yang sudah checkout tidak tampil di laporan.
       if (santri.isCheckedOut) continue;
       const lembaga = lembagaFromProgramKategori(

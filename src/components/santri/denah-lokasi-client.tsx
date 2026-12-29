@@ -202,8 +202,21 @@ export function DenahLokasiClient() {
     return `${mins} mnt`;
   };
 
+  const wrapRef = useRef<HTMLDivElement>(null);
+  async function enter3D() {
+    stopTracking(); setIsTracking(false); setMode("3d");
+    // Di HP, Jelajah 3D langsung fullscreen landscape dan bersih dari papan informasi.
+    if (window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await wrapRef.current?.requestFullscreen();
+        const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+        await orientation.lock?.("landscape");
+      } catch { /* iPhone tidak mendukung kunci orientasi; fullscreen tetap jalan */ }
+    }
+  }
+
   return (
-    <div className="fixed top-0 left-0 lg:left-64 right-0 bottom-16 lg:bottom-0 overflow-hidden bg-slate-50 z-20">
+    <div ref={wrapRef} className="fixed top-0 left-0 lg:left-64 right-0 bottom-16 lg:bottom-0 overflow-hidden bg-slate-50 z-20">
       
       {/* MAP LAYER: Selalu fullscreen di dalam kontainer */}
       <div className="absolute inset-0 z-0 bg-blue-50/50">
@@ -237,7 +250,7 @@ export function DenahLokasiClient() {
           2D
         </button>
         <button
-          onClick={() => { stopTracking(); setIsTracking(false); setMode("3d"); }}
+          onClick={enter3D}
           aria-pressed={mode === "3d"}
           className={`px-4 py-2 text-sm font-bold ${mode === "3d" ? "bg-blue-600 text-white" : "text-gray-700"}`}
         >

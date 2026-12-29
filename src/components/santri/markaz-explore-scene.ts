@@ -235,11 +235,11 @@ export function createExploreScene(
     obj.position.x -= c.x * s; obj.position.z -= c.z * s; obj.position.y -= box.min.y * s;
     return size.multiplyScalar(s);
   }
-  function playClip(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }, names: string[]) {
+  function playClip(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }, names: string[], existing?: THREE.AnimationMixer) {
     const clip = gltf.animations.find(a => names.some(n => a.name.toLowerCase().includes(n))) ?? gltf.animations[0];
     if (!clip) return null;
-    const mixer = new THREE.AnimationMixer(gltf.scene);
-    glbMixers.push(mixer);
+    const mixer = existing ?? new THREE.AnimationMixer(gltf.scene);
+    if (!existing) glbMixers.push(mixer);
     const action = mixer.clipAction(clip);
     action.play();
     return action;
@@ -247,10 +247,13 @@ export function createExploreScene(
   /** Qoah Baharun memakai model aslinya, menghadap jalan; maskot elang menyambut di depannya. */
   function placeQoah(items: ReturnType<typeof planLandmarks>["landmarks"]) {
     if (qoahPlaced) return;
-    const qoah = items.find(l => /baharun/i.test(l.name) && l.body);
-    if (!qoah?.body) return;
+    const qoah = items.find(l => /baharun/i.test(l.name));
+    if (!qoah) return;
     qoahPlaced = true;
-    const body = qoah.body;
+    // Pin Qoah menempel pada objek aula buatan admin, jadi body landmark kosong;
+    // pakai kotak objek itu sebagai tapak model aslinya.
+    const aula = layout.objects.find(o => /gedung aula/i.test(o.name));
+    const body = qoah.body ?? (aula ? { x: aula.x, z: aula.z, width: aula.width, depth: aula.depth, rotation: (aula.rotation ?? 0) * Math.PI / 180 } : { x: 0, z: 0, width: 18, depth: 14, rotation: 0 });
     const root = qoah.buildingId !== null ? landmarks.get(qoah.buildingId) : null;
     if (root) root.visible = false;
     const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) };
@@ -268,7 +271,7 @@ export function createExploreScene(
       wrap.add(obj);
       wrap.position.set(body.x, 0, body.z);
       wrap.rotation.y = body.rotation;
-      wrap.traverse(n => { n.castShadow = n.receiveShadow = true; });
+      wrap.traverse(n => { n.receiveShadow = true; });
       scene.add(wrap); collisionMeshes.push(wrap);
       shadowAt.x = Infinity;
     }).catch(() => { if (root) root.visible = true; qoahPlaced = false; });
@@ -280,7 +283,7 @@ export function createExploreScene(
       wrap.add(obj);
       wrap.position.set(body.x + dir.x * (body.depth / 2 + 2.2), 0, body.z + dir.z * (body.depth / 2 + 2.2));
       wrap.rotation.y = Math.atan2(dir.x, dir.z);
-      wrap.traverse(n => { n.castShadow = true; });
+      
       scene.add(wrap);
       playClip(gltf, ["lambaikan", "bicara"]);
       shadowAt.x = Infinity;
@@ -292,11 +295,13 @@ export function createExploreScene(
       if (disposed) return;
       const obj = gltf.scene;
       fitHeight(obj, 1.65);
-      obj.traverse(n => { n.castShadow = true; });
+      
       character.avatar.children.forEach(child => { child.visible = false; });
       character.avatar.add(obj);
-      walkAction = playClip(gltf, ["berjalan"]);
-      idleAction = playClip(gltf, ["berkedip", "salam"]);
+      const mixer = new THREE.AnimationMixer(gltf.scene);
+      glbMixers.push(mixer);
+      walkAction = playClip(gltf, ["berjalan"], mixer);
+      idleAction = playClip(gltf, ["berkedip"], mixer);
       if (walkAction && idleAction && walkAction !== idleAction) walkAction.setEffectiveWeight(0);
     }).catch(() => {});
   }
@@ -411,7 +416,7 @@ export function createExploreScene(
 
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     boundary.rotation.x = -Math.PI / 2; boundary.position.y = 0.05; scene.add(boundary);
-    custom.sync(layout.objects, assets); scene.add(custom.group); collisionMeshes.push(custom.group);
+    custom.sync(layout.objects.filter(o => !/gedung aula/i.test(o.name)), assets); scene.add(custom.group); collisionMeshes.push(custom.group);
     character = createCharacter(); scene.add(character.avatar, markers); loadCharacterModel();
     resize(); observer.observe(host);
     window.addEventListener("keydown", keyDown); window.addEventListener("keyup", keyUp);

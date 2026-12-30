@@ -54,7 +54,7 @@ export default function DenahLokasi3D({ destinations, paused, onSelect, onShowLi
           preview ? Promise.resolve(null) : fetch("/api/santri/denah-lokasi/scene", { signal: abort.signal }),
         ]);
         if (saved && !saved.ok) throw new Error("Data kawasan belum bisa dimuat. Periksa koneksi dan sesi login, lalu coba lagi.");
-        const published: { scene: SceneDocument; assets: SceneAsset[] } = preview ?? await saved!.json();
+        const published: { scene: SceneDocument; assets: SceneAsset[]; gender?: string | null } = preview ?? await saved!.json();
         const layout = parseScene(published.scene);
         if (!response.ok) throw new Error("Data jalan belum berhasil dimuat. Periksa koneksi lalu coba lagi.");
         const data: ExploreArea = await response.json();
@@ -64,7 +64,7 @@ export default function DenahLokasi3D({ destinations, paused, onSelect, onShowLi
         setArea(data);
         scene = createExploreScene(host.current, data, setStatus, () => {
           setError("Tampilan 3D terhenti. Coba muat ulang atau gunakan peta 2D.");
-        }, layout, published.assets, name => setAssetError(`Model ${name} belum berhasil dimuat. Muat ulang untuk mencoba lagi.`));
+        }, layout, published.assets, name => setAssetError(`Model ${name} belum berhasil dimuat. Muat ulang untuk mencoba lagi.`), published.gender ?? null);
         controller.current = scene;
         scene.locations(latest.current.destinations);
         scene.pause(latest.current.paused);

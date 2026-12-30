@@ -12,6 +12,8 @@ export async function GET() {
     const row = await prisma.denahScene3D.findUnique({ where: { id: "markaz" }, select: { published: true, publishedAt: true } });
     const scene = readStoredScene(row?.published);
     const ids = [...new Set(scene.objects.flatMap(o => o.assetId ? [o.assetId] : []))];
-    return NextResponse.json({ scene, assets: ids.length ? await sceneAssets(ids) : [], publishedAt: row?.publishedAt ?? null }, { headers: { "Cache-Control": "private, no-store" } });
+    // Gender menentukan karakter Jelajah 3D: BANAT hijab kuning, selain itu anak peci.
+    const santri = student ? await prisma.santriInternal.findUnique({ where: { id: student.santriId }, select: { gender: true } }) : null;
+    return NextResponse.json({ scene, assets: ids.length ? await sceneAssets(ids) : [], publishedAt: row?.publishedAt ?? null, gender: santri?.gender ?? null }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return sceneFailure(error); }
 }

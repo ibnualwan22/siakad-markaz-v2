@@ -101,6 +101,7 @@ export function createExploreScene(
   layout: SceneDocument = EMPTY_SCENE,
   assets: SceneAsset[] = [],
   onAssetError: (name: string) => void = () => {},
+  gender: string | null = null,
 ): ExploreController {
   const placedObstacles = layout.objects.flatMap(objectObstacles);
   let obstacles: Obstacle[] = [];
@@ -226,6 +227,7 @@ export function createExploreScene(
   const QOAH_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567215/denah3d-demo/qoah-baharun.glb";
   const MASCOT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567217/denah3d-demo/maskot-elang.glb";
   const CHARACTER_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567218/denah3d-demo/karakter-peci.glb";
+  const CHARACTER_BANAT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798613970/denah3d-demo/karakter-hijab.glb";
   function fitHeight(obj: THREE.Object3D, height: number) {
     const box = new THREE.Box3().setFromObject(obj);
     const size = box.getSize(new THREE.Vector3());
@@ -289,9 +291,10 @@ export function createExploreScene(
       shadowAt.x = Infinity;
     }).catch(() => {});
   }
-  /** Karakter santri memakai model anak peci; karakter bawaan jadi cadangan sampai model termuat. */
+  /** Karakter santri: banat memakai model hijab kuning, banin anak peci; karakter bawaan jadi cadangan sampai model termuat. */
   function loadCharacterModel() {
-    new GLTFLoader().loadAsync(CHARACTER_URL).then(gltf => {
+    const banat = gender === "BANAT";
+    new GLTFLoader().loadAsync(banat ? CHARACTER_BANAT_URL : CHARACTER_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
       fitHeight(obj, 1.65);
@@ -300,8 +303,8 @@ export function createExploreScene(
       character.avatar.add(obj);
       const mixer = new THREE.AnimationMixer(gltf.scene);
       glbMixers.push(mixer);
-      walkAction = playClip(gltf, ["berjalan"], mixer);
-      idleAction = playClip(gltf, ["berkedip"], mixer);
+      walkAction = playClip(gltf, banat ? ["jalan"] : ["berjalan"], mixer);
+      idleAction = playClip(gltf, banat ? ["loop"] : ["berkedip"], mixer);
       if (walkAction && idleAction && walkAction !== idleAction) walkAction.setEffectiveWeight(0);
     }).catch(() => {});
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, Star, FileText, Plus, Pencil, Trash2, X, ExternalLink } from "lucide-react";
+import { Search, Star, FileText, Plus, Pencil, Trash2, X, ExternalLink, ArrowLeft, MoreVertical } from "lucide-react";
 import toast from "react-hot-toast";
 
 export type RppFileItem = {
@@ -37,6 +37,7 @@ export default function RppClient({
   const [mapelId, setMapelId] = useState("");
   const [onlyStarred, setOnlyStarred] = useState(false);
   const [selected, setSelected] = useState<RppFileItem | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
   const [editing, setEditing] = useState<RppFileItem | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ namaFile: "", driveFileId: "", programId: "", mapelId: "", mapelLabel: "" });
@@ -61,6 +62,14 @@ export default function RppClient({
         .join(" ")
         .toLowerCase()
         .includes(q);
+    }).sort((a, b) => {
+      // Berbintang paling atas sebagai akses cepat, lalu urut program/mapel/nama.
+      if (a.starred !== b.starred) return a.starred ? -1 : 1;
+      return (
+        a.programNama.localeCompare(b.programNama) ||
+        (a.mapelNama ?? a.mapelLabel).localeCompare(b.mapelNama ?? b.mapelLabel) ||
+        a.namaFile.localeCompare(b.namaFile)
+      );
     });
   }, [files, query, programId, mapelId, onlyStarred]);
 
@@ -142,9 +151,9 @@ export default function RppClient({
   const formMapels = programs.find((p) => p.id === form.programId)?.mapels ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-clip">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 max-w-full">
           <h1 className="text-3xl font-black" style={{ color: "var(--color-text)" }}>RPP</h1>
           <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
             Rencana pembelajaran per program dan mapel. File tetap di Google Drive, dibaca langsung di sini.
@@ -157,41 +166,41 @@ export default function RppClient({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <label className="flex min-w-56 flex-1 items-center gap-2 rounded-xl border px-3 py-2" style={{ background: "var(--bg-card)", borderColor: "var(--color-border, #e5e7eb)" }}>
-          <Search size={16} style={{ color: "var(--color-text-muted)" }} />
+      <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <label className="flex w-full min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 py-2 sm:w-auto" style={{ background: "var(--bg-card)", borderColor: "var(--color-border, #e5e7eb)" }}>
+          <Search size={16} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari nama file, mapel, atau program…"
-            className="w-full bg-transparent text-sm outline-none"
+            className="w-full min-w-0 bg-transparent text-sm outline-none"
           />
         </label>
-        <select value={programId} onChange={(e) => { setProgramId(e.target.value); setMapelId(""); }} className="rounded-xl border px-3 py-2 text-sm" style={{ background: "var(--bg-card)" }}>
+        <select value={programId} onChange={(e) => { setProgramId(e.target.value); setMapelId(""); }} className="w-full min-w-0 max-w-full rounded-xl border px-3 py-2 text-sm sm:w-auto" style={{ background: "var(--bg-card)" }}>
           <option value="">Semua Program</option>
           {programs.map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}
         </select>
-        <select value={mapelId} onChange={(e) => setMapelId(e.target.value)} className="rounded-xl border px-3 py-2 text-sm" style={{ background: "var(--bg-card)" }}>
+        <select value={mapelId} onChange={(e) => setMapelId(e.target.value)} className="w-full min-w-0 max-w-full rounded-xl border px-3 py-2 text-sm sm:w-auto" style={{ background: "var(--bg-card)" }}>
           <option value="">Semua Mapel</option>
           {mapelOptions.map((m) => <option key={m.id} value={m.id}>{m.nama}</option>)}
         </select>
         <button
           onClick={() => setOnlyStarred(!onlyStarred)}
-          className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold sm:w-auto sm:justify-start"
           style={onlyStarred ? { background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" } : { background: "var(--bg-card)" }}
         >
           <Star size={16} fill={onlyStarred ? "#f59e0b" : "none"} /> Berbintang
         </button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-2">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="min-w-0 space-y-2">
           <p className="text-xs font-bold" style={{ color: "var(--color-text-muted)" }}>{filtered.length} file</p>
           {filtered.map((f) => (
             <div
               key={f.id}
-              onClick={() => setSelected(f)}
-              className="flex cursor-pointer items-start gap-3 rounded-2xl border p-3"
+              onClick={() => { setSelected(f); setMenuId(null); }}
+              className="relative flex w-full min-w-0 max-w-full cursor-pointer items-start gap-2 rounded-2xl border p-3 sm:gap-3"
               style={{
                 background: "var(--bg-card)",
                 borderColor: selected?.id === f.id ? "var(--color-primary)" : "var(--color-border, #e5e7eb)",
@@ -199,8 +208,8 @@ export default function RppClient({
             >
               <FileText size={20} className="mt-0.5 shrink-0" style={{ color: "var(--color-primary)" }} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">{f.namaFile}</p>
-                <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                <p className="break-words text-sm font-bold">{f.namaFile}</p>
+                <p className="break-words text-xs" style={{ color: "var(--color-text-muted)" }}>
                   {f.programNama} · {f.mapelNama ?? f.mapelLabel}
                   {f.catatan ? ` · ${f.catatan}` : ""}
                 </p>
@@ -213,14 +222,36 @@ export default function RppClient({
                 <Star size={18} fill={f.starred ? "#f59e0b" : "none"} color={f.starred ? "#f59e0b" : "var(--color-text-muted)"} />
               </button>
               {canEdit && (
-                <>
-                  <button aria-label="Ubah" onClick={(e) => { e.stopPropagation(); openEdit(f); }} className="shrink-0 rounded-lg p-1">
-                    <Pencil size={16} style={{ color: "var(--color-text-muted)" }} />
+                <div className="relative shrink-0">
+                  <button
+                    aria-label="Menu file"
+                    onClick={(e) => { e.stopPropagation(); setMenuId(menuId === f.id ? null : f.id); }}
+                    className="rounded-lg p-1"
+                  >
+                    <MoreVertical size={18} style={{ color: "var(--color-text-muted)" }} />
                   </button>
-                  <button aria-label="Hapus" onClick={(e) => { e.stopPropagation(); remove(f); }} className="shrink-0 rounded-lg p-1">
-                    <Trash2 size={16} color="#dc2626" />
-                  </button>
-                </>
+                  {menuId === f.id && (
+                    <div
+                      className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-xl border shadow-lg"
+                      style={{ background: "var(--bg-card)", borderColor: "var(--color-border, #e5e7eb)" }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => { setMenuId(null); openEdit(f); }}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+                      >
+                        <Pencil size={15} style={{ color: "var(--color-text-muted)" }} /> Ubah
+                      </button>
+                      <button
+                        onClick={() => { setMenuId(null); remove(f); }}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+                        style={{ color: "#dc2626" }}
+                      >
+                        <Trash2 size={15} /> Hapus
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           ))}
@@ -233,11 +264,21 @@ export default function RppClient({
 
         <div className="min-w-0">
           {selected ? (
-            <div className="overflow-hidden rounded-2xl border" style={{ background: "var(--bg-card)" }}>
+            <div
+              className="fixed inset-0 z-40 flex flex-col overflow-hidden lg:static lg:rounded-2xl lg:border"
+              style={{ background: "var(--bg-card)" }}
+            >
               <div className="flex items-center gap-2 border-b p-3">
+                <button
+                  onClick={() => setSelected(null)}
+                  aria-label="Kembali ke daftar RPP"
+                  className="shrink-0 rounded-lg p-1 lg:hidden"
+                >
+                  <ArrowLeft size={20} />
+                </button>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{selected.namaFile}</p>
-                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                  <p className="break-words text-sm font-bold">{selected.namaFile}</p>
+                  <p className="break-words text-xs" style={{ color: "var(--color-text-muted)" }}>
                     {selected.programNama} · {selected.mapelNama ?? selected.mapelLabel}
                   </p>
                 </div>
@@ -248,7 +289,7 @@ export default function RppClient({
                   href={`https://drive.google.com/file/d/${selected.driveFileId}/view`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-1 text-xs font-bold"
+                  className="flex shrink-0 items-center gap-1 text-xs font-bold"
                   style={{ color: "var(--color-primary)" }}
                 >
                   Buka di Drive <ExternalLink size={14} />
@@ -258,12 +299,12 @@ export default function RppClient({
                 key={selected.id}
                 src={`https://drive.google.com/file/d/${selected.driveFileId}/preview`}
                 title={selected.namaFile}
-                className="h-[75vh] w-full"
+                className="min-h-0 w-full flex-1 lg:h-[75vh] lg:flex-none"
                 allow="autoplay"
               />
             </div>
           ) : (
-            <div className="flex h-64 items-center justify-center rounded-2xl border p-6 text-center text-sm" style={{ background: "var(--bg-card)", color: "var(--color-text-muted)" }}>
+            <div className="hidden h-64 items-center justify-center rounded-2xl border p-6 text-center text-sm lg:flex" style={{ background: "var(--bg-card)", color: "var(--color-text-muted)" }}>
               Pilih file RPP di daftar untuk membacanya di sini.
             </div>
           )}
@@ -281,7 +322,7 @@ export default function RppClient({
 
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md space-y-3 rounded-2xl p-5" style={{ background: "var(--bg-card)" }}>
+          <div className="max-h-[90vh] w-full min-w-0 max-w-md space-y-3 overflow-y-auto rounded-2xl p-5" style={{ background: "var(--bg-card)" }}>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-black">{editing ? "Ubah RPP" : "Tambah RPP"}</h2>
               <button onClick={() => setShowForm(false)} aria-label="Tutup"><X size={18} /></button>

@@ -146,6 +146,7 @@ const navigationGroups: NavGroup[] = [
     title: "Akademik & Penilaian",
     items: [
       { href: "/admin/input-nilai-kelas", label: "Input Nilai", icon: BookOpen, permissionId: "input_nilai", keywords: "nilai mapel kelas" },
+      { href: "/admin/rpp", label: "RPP", icon: ClipboardList, permissionId: "rpp", keywords: "rpp rencana pembelajaran mengajar drive" },
       { href: "/admin/nilai-kosong", label: "Nilai Kosong", icon: AlertTriangle, permissionId: "monitor_nilai_kosong", keywords: "belum dinilai" },
       { href: "/admin/cetak-usbu", label: "Cetak Nilai Pekanan", icon: Printer, permissionId: "cetak_nilai_pekanan", keywords: "rapor usbu print" },
       { href: "/admin/input-tasmi", label: "Input Tasmi'", icon: BookOpen, permissionId: "input_tasmi", keywords: "setoran hafalan" },

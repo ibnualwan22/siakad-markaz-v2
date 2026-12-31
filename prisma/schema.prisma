@@ -30,6 +30,7 @@ model Program {
   tasmiConfigList             TasmiConfig[]
   babMateriList               BabMateri[]
   regulasiSoalList            RegulasiSoalUsbu[]
+  rppFileList                 RppFile[]
 }
 
 model Kelas {
@@ -68,6 +69,7 @@ model Mapel {
   jadwalSlotMetas    JadwalSlotMeta[]
   babMateriList      BabMateri[]
   regulasiSoalList   RegulasiSoalUsbu[]
+  rppFileList        RppFile[]
 }
 
 model ProgramMapel {
@@ -476,6 +478,7 @@ model User {
   pushSubscriptions         PushSubscription[]
   userPermissions           UserPermission[]
   civitasOtps               CivitasOtp[]
+  rppStarList               RppStar[]
 }
 
 model CivitasOtp {
@@ -2465,4 +2468,40 @@ model ShareAyatTemplate {
   urutan             Int      @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+}
+
+// Peta file RPP di Google Drive per program + mapel (halaman /admin/rpp).
+// File tetap di Drive, Siakad menampilkan pratinjaunya. mapelId boleh kosong
+// bila mapel file belum terkonfirmasi, labelnya disimpan di mapelLabel.
+model RppFile {
+  id          String   @id @default(cuid())
+  programId   String
+  mapelId     String?
+  mapelLabel  String   @default("")
+  namaFile    String
+  driveFileId String   @unique
+  mimeType    String
+  catatan     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  program Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  mapel   Mapel?    @relation(fields: [mapelId], references: [id], onDelete: SetNull)
+  stars   RppStar[]
+
+  @@index([programId, mapelId])
+}
+
+// Bintang RPP per pengguna untuk akses cepat di halaman RPP.
+model RppStar {
+  id        String   @id @default(cuid())
+  userId    String
+  rppFileId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rppFile RppFile @relation(fields: [rppFileId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, rppFileId])
+  @@index([userId])
 }

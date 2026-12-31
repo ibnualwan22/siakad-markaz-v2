@@ -133,6 +133,8 @@ const AVAILABLE_PERMISSIONS: PermissionDef[] = [
   { id: "pengaturan_syahadah_edit", label: "Pengaturan Syahadah (Aksi)", desc: "Akses mengubah pengaturan syahadah (Kop, TTD, Bobot Mapel)", category: "Divisi Syahadah", type: "aksi" },
   { id: "nadi_hufadz", label: "Nadi Hufadz (Lihat)", desc: "Akses melihat data Nadi Hufadz", category: "Divisi Syahadah", type: "lihat" },
   { id: "nadi_hufadz_edit", label: "Nadi Hufadz (Aksi)", desc: "Akses mengelola peserta, setoran, tasmi', template & cetak Nadi Hufadz", category: "Divisi Syahadah", type: "aksi" },
+  { id: "rpp", label: "RPP (Lihat)", desc: "Akses melihat dan membintangi file RPP per program dan mapel", category: "Akademik", type: "lihat" },
+  { id: "rpp_edit", label: "RPP (Aksi)", desc: "Akses menambah, mengubah, dan menghapus entri file RPP", category: "Akademik", type: "aksi" },
   { id: "tadrib_funun", label: "Tadrib Funun (Lihat)", desc: "Akses melihat data Tadrib Funun", category: "Divisi Syahadah", type: "lihat" },
   { id: "tadrib_funun_edit", label: "Tadrib Funun (Aksi)", desc: "Akses mengelola jenis, peserta, absen, penerbitan syahadah, template & cetak Tadrib Funun", category: "Divisi Syahadah", type: "aksi" },
   { id: "huffadz", label: "Tasmi' Huffadz (Lihat)", desc: "Akses melihat penilaian tasmi' Markaz Huffadz", category: "Divisi Syahadah", type: "lihat" },

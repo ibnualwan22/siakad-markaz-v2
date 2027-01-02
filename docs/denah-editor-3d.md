@@ -146,7 +146,7 @@ Nama di koleksi diambil dari papan nama pada modelnya.
 admin, lewat worker) dan oleh `scripts/prepare-denah-models.ts`. Urutannya: buang alas lantai dan
 rangka utilitas (untuk unggahan juga jalan di luar bangunan), perbaiki bahan, satukan bahan polos menjadi palet, buang segitiga yang tidak
 pernah terlihat dari 49 arah luar, sederhanakan hingga 50.000 segitiga, kecilkan tekstur menjadi
-WebP, lalu kompres Meshopt. Lima belas bangunan turun dari sekitar 308 MB menjadi sekitar 10 MB.
+WebP, lalu kompres Meshopt. Lima belas bangunan turun dari sekitar 302 MB menjadi sekitar 10 MB.
 
 Editor arsitektur asal model mengekspor tekstur pustakanya dalam keadaan kosong (tampil hitam).
 Warna aslinya tidak ada di berkas, jadi bagian itu diberi warna pengganti menurut namanya

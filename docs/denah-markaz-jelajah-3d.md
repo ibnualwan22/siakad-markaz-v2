@@ -30,3 +30,16 @@ Geometri bangunan digabung per petak agar bagian di luar pandangan dapat dilewat
 Enam uji otomatis di `tests/markaz-explore.test.ts` lolos: proyeksi, arah/kecepatan gerak, tabrakan dan batas, poligon, kelayakan titik awal pada snapshot sebenarnya, dan tidak adanya titik awal saat semua jalan terhalang. TypeScript untuk berkas yang diubah lolos; ESLint tanpa error dengan tiga peringatan `<img>` yang sudah ada di tampilan foto 2D/detail.
 
 Uji Chromium lokal memakai data lokasi contoh dan WebGL perangkat lunak: keyboard, kembali ke awal, jeda saat daftar lokasi terbuka, kehilangan fokus, joystick serta kamera dengan dua sentuhan, melepas joystick, pergantian 2D/3D, GPS hanya atas permintaan, kegagalan memuat data, mencoba ulang, kehilangan konteks WebGL, dan pembersihan canvas. Tampilan diperiksa pada desktop dan viewport HP. Uji ini memvalidasi perilaku, bukan jaminan fps di HP fisik; performa dan kenyamanan tetap perlu diperiksa pada perangkat pengguna. Belum melakukan deployment.
+
+## Karakter, lari, dan glitch tanah (Januari 2027)
+
+- **Glitch rumput dan jalan**: model karakter dan maskot membawa alas lantai 30x30 meter dari
+  editor 3D asalnya, yang ikut berjalan dan berebut tempat dengan tanah. Alas dibuang, jarak
+  rumput dan jalan ditambah, dan bayangan digeser per piksel utuh supaya tepinya tidak merayap.
+- **Pose**: modelnya hanya punya pose T dan animasi jalan. Pose berdiri dan animasi lari dibuat
+  dari animasi jalan itu (`denah-character-motion.ts`); perpindahannya halus dan langkahnya sejalan.
+- **Lari**: 7 meter per detik (jalan 3,4), badan condong, siku menekuk, pandangan sedikit melebar.
+  Tombol Lari bereaksi saat disentuh karena sentuhan kedua tidak menghasilkan "klik".
+- Karakter dan maskot disimpan di `public/models/markaz/karakter`, diringankan dengan
+  `scripts/prepare-denah-characters.ts` (dari 3-4 MB menjadi sekitar 0,5 MB). Tepi tiap potongan
+  dikunci karena wajah tersusun dari beberapa bagian.

@@ -83,7 +83,8 @@ export function buildPreset(o: SceneObject): THREE.Group {
 }
 
 export function applyObjectTransform(root: THREE.Object3D, object: SceneObject) {
-  root.position.set(object.x, 0, object.z); root.rotation.set(0, object.rotation * Math.PI / 180, 0);
+  // Lantai model asli setipis kertas; sedikit di atas bahu jalan supaya keduanya tidak berkedip bergantian.
+  root.position.set(object.x, object.kind === "model" ? 0.03 : 0, object.z); root.rotation.set(0, object.rotation * Math.PI / 180, 0);
   root.scale.set(object.width, object.height, object.depth); root.updateMatrixWorld(true);
 }
 

@@ -123,3 +123,44 @@ Bayangan hanya dihitung sekitar 48 meter dari karakter dan digambar ulang setiap
 berpindah 6 meter. HP memakai peta bayangan lebih kecil. Bila perangkat terus di bawah
 sekitar 22 fps, ketajaman diturunkan, lalu bayangan dimatikan. Performa di HP fisik tetap
 perlu diperiksa.
+
+## Bangunan asli dan editor yang lebih mudah (Januari 2027)
+
+Pengguna menyerahkan 17 GLB (3-48 MB) dan meminta koleksi bangunan yang bisa dipilih, tombol
+hapus supaya kawasan rapi, pengubah ukuran, serta cara menggeser dan memutar yang mudah.
+Lima belas di antaranya bangunan dan taman; dua lainnya karakter yang sudah dipakai jelajah.
+Nama di koleksi diambil dari papan nama pada modelnya.
+
+**Cara kerja editor**
+
+- Klik bangunan untuk memilih, lalu seret langsung di peta. Dua pegangan di tanah memutar dan
+  mengubah ukuran; tombol melayang di atasnya memutar 15°, memperbesar, mengganti, menyalin,
+  dan menghapus. Panel kanan berisi penggeser dan "Hadapkan ke jalan"; angka rinci disembunyikan.
+- "Pergi ke sakan" menandai bangunan di titik itu, sehingga model yang diklik langsung terpasang.
+- Mode "Hapus bangunan" menghapus tiap bangunan yang diklik. Menghapus bangunan pengganti kini
+  juga menghilangkan rumah aslinya; "Kembalikan bangunan semula" tersedia terpisah.
+- Papan ketik: panah menggeser, Q/E memutar, +/- ukuran, Ctrl+D salin, Delete hapus, Esc batal.
+- Model berukuran wajar (3-80 meter) dipasang dengan ukuran aslinya.
+
+**Mengecilkan model** (`src/lib/denah-optimize*.ts`). Dipakai oleh unggahan di editor (di browser
+admin, lewat worker) dan oleh `scripts/prepare-denah-models.ts`. Urutannya: buang alas lantai dan
+rangka utilitas (untuk unggahan juga jalan di luar bangunan), perbaiki bahan, satukan bahan polos menjadi palet, buang segitiga yang tidak
+pernah terlihat dari 49 arah luar, sederhanakan hingga 50.000 segitiga, kecilkan tekstur menjadi
+WebP, lalu kompres Meshopt. Lima belas bangunan turun dari sekitar 302 MB menjadi sekitar 10 MB.
+
+Editor arsitektur asal model mengekspor tekstur pustakanya dalam keadaan kosong (tampil hitam).
+Warna aslinya tidak ada di berkas, jadi bagian itu diberi warna pengganti menurut namanya
+(atap, dinding, lantai, kolom). Ganti `ROLE_COLORS` bila ingin warna lain.
+
+**Memuat bertahap** (`denah-objects.ts`). Tiap model punya versi jauh (sekitar 10-120 KB) yang
+dimuat lebih dulu. Model penuh dimuat dalam jarak 70 meter, paling banyak enam sekaligus, dan
+dilepas setelah 110 meter. Model dipilih dan ditabrak lewat kotak sederhana.
+
+**Unggahan** tetap di Cloudinary dan tabel `DenahAsset3D` tidak berubah. Ukuran asli dititipkan di
+nama berkas; versi jauh dan gambarnya memakai nama yang sama dengan akhiran `.far.glb` dan `.png`.
+
+**Qoah Baharun** tidak lagi dipasang khusus oleh kode jelajah. Objek lama "Gedung aula" otomatis
+memakai model Qoah (`denah-real-buildings.ts`) dengan tapak yang tidak melebihi sebelumnya.
+
+Menambah bangunan bawaan: tambahkan ke `scripts/denah-models.json`, jalankan skripnya, lalu
+salin hasilnya ke `public/models/markaz/bangunan` dan perbarui `manifest.json`.

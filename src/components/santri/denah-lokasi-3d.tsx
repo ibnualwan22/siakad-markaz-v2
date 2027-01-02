@@ -104,6 +104,8 @@ export default function DenahLokasi3D({ destinations, paused, onSelect, onShowLi
     controller.current?.run(false); controller.current?.reset();
   }
 
+  function toggleRun() { const value = !running; setRunning(value); controller.current?.run(value); }
+
   const NearbyTag = preview ? "div" : "button";
   return (
     <section className={styles.explorer} aria-label="Jelajah 3D Markaz Arabiyah">
@@ -159,9 +161,10 @@ export default function DenahLokasi3D({ destinations, paused, onSelect, onShowLi
             <span className={styles.street}>{status.atEdge ? "Batas area jelajah · kembali ke arah Markaz" : status.road}</span>
             {status.nearby && <NearbyTag onClick={preview ? undefined : () => onSelect(status.nearby!.id)} className={styles.nearby}><MapPin size={14} /><span>{status.nearby.name}</span><small>{status.nearby.distance} m</small></NearbyTag>}
           </div>
-          <button type="button" className={`${styles.run} ${running ? styles.running : ""}`} aria-label="Berlari" aria-pressed={running} onClick={() => {
-            const value = !running; setRunning(value); controller.current?.run(value);
-          }}><Footprints size={23} /><span>{running ? "Lari aktif" : "Lari"}</span></button>
+          <button type="button" className={`${styles.run} ${running ? styles.running : ""}`} aria-label="Berlari" aria-pressed={running}
+            // Sentuhan kedua saat joystick ditahan tidak menghasilkan "klik", jadi tombol bereaksi begitu disentuh.
+            onPointerDown={e => { if (e.pointerType !== "mouse" || e.button === 0) { e.preventDefault(); toggleRun(); } }}
+            onClick={e => { if (e.detail === 0) toggleRun(); }}><Footprints size={23} /><span>{running ? "Lari aktif" : "Lari"}</span></button>
         </div>
       </>}
 

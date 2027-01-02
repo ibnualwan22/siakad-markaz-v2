@@ -1,0 +1,17 @@
+[
+  {"id": "sakan-al-athos", "name": "Sakan Al-Athos", "source": "model_2026-12-31 (1).glb", "turn": 180},
+  {"id": "sakan-al-haddad", "name": "Sakan Al-Haddad", "source": "model_2026-12-30 (9).glb", "turn": 180},
+  {"id": "sakan-al-jufri", "name": "Sakan Al-Jufri", "source": "model_2026-12-30 (5).glb", "turn": 180, "drop": ["slab_awe9"]},
+  {"id": "sakan-al-kaaf", "name": "Sakan Al-Kaaf", "source": "model_2026-12-31 (3).glb", "turn": 180},
+  {"id": "sakan-ampel", "name": "Sakan Ampel", "source": "model_2027-01-02.glb", "turn": 180, "drop": ["slab_xloy", "slab_x2o9"]},
+  {"id": "sakan-baalawi", "name": "Sakan Ba'alawi", "source": "model_2026-12-30 (7).glb", "turn": 180, "drop": ["slab_dxim", "slab_ulwk"]},
+  {"id": "sakan-baharun", "name": "Sakan Baharun & Mediator", "source": "model_2026-12-30 (6).glb", "turn": 180},
+  {"id": "gedung-markaz", "name": "Gedung Markaz Arabiyah", "source": "model_2026-12-30 (2).glb", "turn": 180},
+  {"id": "kantor-turats", "name": "Kantor Markaz Turats", "source": "model_2026-12-30 (4).glb", "turn": 180, "drop": ["slab_e3jq"]},
+  {"id": "mda", "name": "MDA", "source": "model_2026-12-30 (8).glb", "turn": 180, "drop": ["slab_0003952k"]},
+  {"id": "markaz-arabiyah", "name": "Markaz Arabiyah", "source": "model_2026-12-31.glb", "turn": 180, "drop": ["slab_g3ut"]},
+  {"id": "markaz-turats", "name": "Markaz Turats", "source": "model_2026-12-31 (2).glb", "turn": 180, "drop": ["slab_ci7a"]},
+  {"id": "qoah-baharun", "name": "Qoah Baharun", "source": "model_2026-12-29 (1).glb"},
+  {"id": "qoah-al-muhdlar", "name": "Qoah Baharun & Sakan Al-Muhdlar", "source": "model_2026-12-30 (1).glb"},
+  {"id": "taman-markaz", "name": "Taman Markaz Arabiyah", "source": "model_2026-12-30 (3).glb", "turn": 180}
+]

@@ -65,6 +65,12 @@ function closestRoad(p: PointXZ, segments: Segment[]) {
   return { gap, point, along };
 }
 
+/** Putaran (radian) agar sisi depan di titik ini tepat menghadap jalan terdekat. */
+export function angleToRoad(p: PointXZ, area: ExploreArea) {
+  const { point, along } = closestRoad(p, roadSegments(area)), x = point.x - p.x, z = point.z - p.z;
+  return Math.hypot(x, z) < 0.5 ? along + Math.PI / 2 : Math.atan2(x, z);
+}
+
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Turn the box so that its front is the side nearest to a road. */

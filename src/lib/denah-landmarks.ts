@@ -8,6 +8,8 @@ export interface Landmark {
   id: string; name: string; kind: LandmarkKind; floors: number;
   /** Map building this location replaces, or null when the admin's own object stands here. */
   buildingId: number | null;
+  /** The admin's own object standing here instead, if any. */
+  objectId: string | null;
   /** Walls only. Null means that the building itself is already drawn as a scene object. */
   body: Rect | null;
   /** Depth of the sakan's terrace and yard in front of the walls. */
@@ -91,10 +93,10 @@ export function planLandmarks(area: ExploreArea, doc: SceneDocument, places: Lan
     const banner = spot && { ...spot, shift: Math.max(0, BANNER_WIDTH / 2 - yard - 0.2) };
     const pole = banner ? [makeObstacle(rectPoints({ ...banner, width: 0.36, depth: 0.36 }))] : [];
     const base = { id: place.id, kind, floors: Math.max(1, Math.min(8, Math.floor(place.lantai ?? 1) || 1)), name: (kind === "sakan" && place.sakan?.trim()) || place.nama, banner };
-    if (!slot) return [{ ...base, buildingId: null, body: null, yard: 0, obstacles: pole }];
+    if (!slot) return [{ ...base, buildingId: null, objectId: own!.id, body: null, yard: 0, obstacles: pole }];
     // The yard is carved out of the plot, so it can never reach the road or a neighbour.
     const body: Rect = { ...toWorld(slot, 0, -yard / 2), width: slot.width, depth: slot.depth - yard, rotation: slot.rotation };
-    return [{ ...base, buildingId: slot.id, body, yard, obstacles: [makeObstacle(rectPoints(body)), ...(yard ? yardObstacles(slot, yard) : []), ...pole] }];
+    return [{ ...base, buildingId: slot.id, objectId: null, body, yard, obstacles: [makeObstacle(rectPoints(body)), ...(yard ? yardObstacles(slot, yard) : []), ...pole] }];
   });
   return { landmarks, houses: rest as HouseSlot[] };
 }

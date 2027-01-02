@@ -20,8 +20,12 @@ export function validateGlb(bytes: Uint8Array): { vertices: number } {
   const binOffset = 20 + jsonSize;
   const binSize = view.getUint32(binOffset, true);
   if (view.getUint32(binOffset + 4, true) !== 0x004e4942 || binOffset + 8 + binSize !== bytes.length) invalid();
+  const MESHOPT = "EXT_meshopt_compression";
+  const meshoptOf = (v: Record<string, unknown>) => { const all = v.extensions === undefined ? {} : object(v.extensions); return all[MESHOPT] === undefined ? null : object(all[MESHOPT]); };
   const buffers = list(doc.buffers);
-  if (buffers.length !== 1 || !Number.isInteger(object(buffers[0]).byteLength) || Number(object(buffers[0]).byteLength) < 1 || Number(object(buffers[0]).byteLength) > binSize) invalid();
+  // Meshopt menambah satu buffer bayangan tanpa isi, khusus untuk hasil dekompresi.
+  const fallback = buffers.length === 2 && meshoptOf(object(buffers[1]))?.fallback === true;
+  if ((buffers.length !== 1 && !fallback) || !Number.isInteger(object(buffers[0]).byteLength) || Number(object(buffers[0]).byteLength) < 1 || Number(object(buffers[0]).byteLength) > binSize) invalid();
   function embedded(value: unknown, depth = 0) {
     if (depth > 40) invalid();
     if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) {
@@ -30,17 +34,23 @@ export function validateGlb(bytes: Uint8Array): { vertices: number } {
     }
   }
   embedded(doc);
-  const unsupported = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_webp", "EXT_texture_avif", "EXT_mesh_gpu_instancing"];
-  if ([...(doc.extensionsUsed as string[] ?? []), ...(doc.extensionsRequired as string[] ?? [])].some(e => unsupported.includes(e))) invalid("Ekspor GLB tanpa kompresi Draco/Meshopt/KTX2, dengan tekstur PNG atau JPEG.");
+  const unsupported = ["KHR_draco_mesh_compression", "KHR_meshopt_compression", "KHR_texture_basisu", "EXT_texture_avif", "EXT_mesh_gpu_instancing"];
+  if ([...(doc.extensionsUsed as string[] ?? []), ...(doc.extensionsRequired as string[] ?? [])].some(e => unsupported.includes(e))) invalid("Ekspor GLB tanpa kompresi Draco atau KTX2, dengan tekstur PNG, JPEG, atau WebP.");
   for (const input of list(doc.bufferViews ?? [])) {
-    const v = object(input), start = v.byteOffset ?? 0, size = v.byteLength;
+    const view = object(input), compressed = meshoptOf(view);
+    if (compressed) {
+      // Ukuran setelah dekompresi dibatasi agar berkas kecil tidak menguras memori HP.
+      const size = Number(compressed.count) * Number(compressed.byteStride);
+      if (!fallback || view.buffer !== 1 || !Number.isInteger(size) || size < 1 || size > 16 * 1024 * 1024) invalid();
+    }
+    const v = compressed ?? view, start = v.byteOffset ?? 0, size = v.byteLength;
     if (v.buffer !== 0 || !Number.isInteger(start) || !Number.isInteger(size) || Number(start) < 0 || Number(size) < 0 || Number(start) + Number(size) > binSize) invalid();
   }
   const images = list(doc.images ?? []);
-  if (images.length > 16) invalid("Maksimal 16 tekstur per model.");
+  if (images.length > 64) invalid("Maksimal 64 tekstur per model.");
   for (const input of images) {
     const image = object(input);
-    if (!["image/png", "image/jpeg"].includes(String(image.mimeType)) || !Number.isInteger(image.bufferView)) invalid("Gunakan tekstur PNG/JPEG yang tertanam dalam GLB.");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(String(image.mimeType)) || !Number.isInteger(image.bufferView)) invalid("Gunakan tekstur PNG, JPEG, atau WebP yang tertanam dalam GLB.");
     const imageView = object(list(doc.bufferViews)[Number(image.bufferView)]);
     const start = binOffset + 8 + Number(imageView.byteOffset ?? 0), length = Number(imageView.byteLength);
     const data = bytes.subarray(start, start + length);
@@ -55,8 +65,16 @@ export function validateGlb(bytes: Uint8Array): { vertices: number } {
         if (size < 2 || p + 2 + size > data.length) break;
         p += 2 + size;
       }
+    } else if (image.mimeType === "image/webp" && length >= 30) {
+      const text = (from: number) => String.fromCharCode(...data.subarray(from, from + 4)), u16 = (from: number) => data[from] | data[from + 1] << 8, u24 = (from: number) => u16(from) | data[from + 2] << 16;
+      if (text(0) === "RIFF" && text(8) === "WEBP") {
+        const kind = text(12);
+        if (kind === "VP8 ") { width = u16(26) & 0x3fff; height = u16(28) & 0x3fff; }
+        else if (kind === "VP8L") { width = (u16(21) & 0x3fff) + 1; height = ((u24(22) >> 6) & 0x3fff) + 1; }
+        else if (kind === "VP8X") { width = u24(24) + 1; height = u24(27) + 1; }
+      }
     }
-    if (!width || !height || width > 2048 || height > 2048) invalid("Tekstur PNG/JPEG harus valid, maksimal 2048 × 2048 piksel.");
+    if (!width || !height || width > 2048 || height > 2048) invalid("Tekstur harus PNG, JPEG, atau WebP yang valid, maksimal 2048 × 2048 piksel.");
   }
   const accessors = list(doc.accessors), meshes = list(doc.meshes), nodes = list(doc.nodes);
   if (!meshes.length || nodes.length > 500) invalid("Model kosong atau memiliki terlalu banyak bagian (maksimal 500).");

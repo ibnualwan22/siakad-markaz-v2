@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "three/addons/utils/SkeletonUtils.js";
 import type { SceneAsset, SceneObject } from "@/lib/denah-scene";
+import { fetchModel } from "./denah-model-loader";
 
 export function disposeObject(root: THREE.Object3D, textures = true) {
   const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>(), maps = new Set<THREE.Texture>();
@@ -83,68 +83,162 @@ export function buildPreset(o: SceneObject): THREE.Group {
 }
 
 export function applyObjectTransform(root: THREE.Object3D, object: SceneObject) {
-  root.position.set(object.x, 0, object.z); root.rotation.set(0, object.rotation * Math.PI / 180, 0);
+  // Lantai model asli setipis kertas; sedikit di atas bahu jalan supaya keduanya tidak berkedip bergantian.
+  root.position.set(object.x, object.kind === "model" ? 0.03 : 0, object.z); root.rotation.set(0, object.rotation * Math.PI / 180, 0);
   root.scale.set(object.width, object.height, object.depth); root.updateMatrixWorld(true);
 }
 
-export function createObjectLayer(onChange: () => void, onAssetError: (name: string) => void) {
+/** Jarak (meter) saat model penuh mulai dimuat dan dilepas lagi. */
+const NEAR_ENTER = 70, NEAR_LEAVE = 110;
+/** Sebanyak ini model penuh yang hidup bersamaan, dan sebanyak ini yang diunduh serentak. */
+const NEAR_LIMIT = 6, NEAR_PARALLEL = 2;
+/** Model sekecil ini langsung dimuat penuh tanpa menunggu karakter mendekat. */
+const LIGHT_BYTES = 300_000;
+
+interface Source { users: Set<string>; abort: AbortController; ready: Promise<THREE.Group>; scene: THREE.Group | null }
+interface Entry {
+  object: SceneObject; look: string; root: THREE.Group;
+  /** Isi yang tampil: bentuk bawaan, atau tiruan dari sumber `shown`. */
+  content: THREE.Object3D | null; shown: string | null;
+  asset: SceneAsset | null; near: boolean; loading: Map<string, Source>; failed: Set<string>;
+}
+
+/** Everything except position and size; while this is unchanged the drawn object is only moved. */
+function lookOf(o: SceneObject, asset: SceneAsset | null) {
+  return JSON.stringify(o.kind === "model" ? [o.kind, o.assetId, asset?.url ?? null] : [o.kind, o.floors, o.roof, o.color, o.kind === "sign" ? o.name : ""]);
+}
+
+export function createObjectLayer(onChange: () => void, onAssetError: (name: string) => void, waiting: "outline" | "building" = "outline") {
   const group = new THREE.Group();
-  const entries = new Map<string, { signature: string; root: THREE.Group; kind: SceneObject["kind"] }>();
-  const models = new Map<string, Promise<THREE.Group>>();
-  const sources = new Set<THREE.Group>();
-  const abort = new AbortController();
-  let disposed = false;
-  async function load(asset: SceneAsset) {
-    if (!models.has(asset.url)) models.set(asset.url, (async () => {
-      const response = await fetch(asset.url, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]) });
-      if (!response.ok) throw new Error("Model gagal dimuat");
-      const data = await response.arrayBuffer();
-      const loader = new GLTFLoader();
-      const gltf = await loader.parseAsync(data, "");
-      if (disposed) { disposeObject(gltf.scene); throw new Error("Disposed"); }
-      sources.add(gltf.scene); return gltf.scene;
-    })());
-    return models.get(asset.url)!;
+  const entries = new Map<string, Entry>();
+  const sources = new Map<string, Source>();
+  // Model dipilih dan ditabrak lewat kotak sederhana: memeriksa puluhan ribu segitiga tiap frame terlalu berat untuk HP.
+  const proxyGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), proxyMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  let disposed = false, viewer: { x: number; z: number } | null = null;
+
+  function acquire(url: string, user: string): Source {
+    let source = sources.get(url);
+    if (!source) {
+      const abort = new AbortController();
+      const created: Source = { users: new Set(), abort, scene: null, ready: Promise.resolve(null as never) };
+      created.ready = fetchModel(url, abort.signal).then(scene => {
+        if (abort.signal.aborted) { disposeObject(scene); throw new Error("Batal"); }
+        scene.traverse(node => { node.raycast = () => {}; });
+        return created.scene = scene;
+      });
+      created.ready.catch(() => { if (sources.get(url) === created) sources.delete(url); });
+      sources.set(url, source = created);
+    }
+    source.users.add(user); return source;
+  }
+  function release(url: string, user: string) {
+    const source = sources.get(url);
+    if (!source?.users.delete(user) || source.users.size) return;
+    sources.delete(url); source.abort.abort();
+    if (source.scene) disposeObject(source.scene);
+  }
+  function setContent(entry: Entry, content: THREE.Object3D | null, shown: string | null) {
+    if (entry.content) { entry.root.remove(entry.content); if (entry.shown === null) disposeObject(entry.content); }
+    entry.content = content; entry.shown = shown;
+    if (content) entry.root.add(content);
+    entry.root.updateMatrixWorld(true);
+  }
+  function placeholder(o: SceneObject): THREE.Object3D | null {
+    if (waiting === "outline") return buildPreset(o);
+    if (o.width < 5 || o.height < 2.5) return null;
+    return buildPreset({ ...o, kind: "building", roof: "flat", floors: Math.max(1, Math.min(8, Math.round(o.height / 3.2))), color: "#ddd3bf" });
+  }
+  function show(entry: Entry, url: string) {
+    if (entry.shown === url || entry.loading.has(url) || entry.failed.has(url)) return;
+    const user = entry.object.id, request = acquire(url, user);
+    entry.loading.set(url, request);
+    // Permintaan yang sudah dibatalkan atau diganti tidak boleh mengubah objek lagi.
+    const settle = () => entry.loading.get(url) === request && entry.loading.delete(url);
+    const fail = () => {
+      if (disposed || entries.get(user) !== entry) return;
+      entry.failed.add(url);
+      if (entry.shown === null) onAssetError(entry.object.name);
+      stream();
+    };
+    request.ready.then(source => {
+      if (!settle()) return;
+      const stale = disposed || entries.get(user) !== entry || (url === entry.asset?.far ? entry.near && entry.shown !== null : !entry.near);
+      if (stale) { if (entries.get(user) === entry && entry.shown !== url) release(url, user); return; }
+      const model = cloneSkeleton(source);
+      const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+      if (!Number.isFinite(size.length()) || size.length() === 0) { fail(); return; }
+      const normalizer = new THREE.Group(); normalizer.add(model);
+      model.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+      normalizer.scale.set(1 / Math.max(0.01, size.x), 1 / Math.max(0.01, size.y), 1 / Math.max(0.01, size.z));
+      const previous = entry.shown;
+      setContent(entry, normalizer, url);
+      // Versi jauh tetap disimpan: kecil, dan langsung tersedia saat karakter pergi lagi.
+      if (previous && previous !== entry.asset?.far) release(previous, user);
+      onChange(); stream();
+    }, () => { if (settle()) fail(); });
+  }
+  const distance = (o: SceneObject) => viewer ? Math.max(0, Math.hypot(o.x - viewer.x, o.z - viewer.z) - Math.hypot(o.width, o.depth) / 2) : 0;
+  function stream() {
+    if (disposed) return;
+    const models = [...entries.values()].filter(e => e.asset).map(e => ({ e, d: distance(e.object), light: !e.asset!.far && e.asset!.bytes <= LIGHT_BYTES })).sort((a, b) => a.d - b.d);
+    let near = 0;
+    for (const { e, d, light } of models) {
+      const asset = e.asset!, inside = light || !viewer || (d < (e.near ? NEAR_LEAVE : NEAR_ENTER) && near < NEAR_LIMIT);
+      if (inside && !light) near++;
+      if (!inside && e.near) {
+        // Jauh lagi: kembali ke bentuk ringan dan lepaskan memori model penuh.
+        e.near = false; e.failed.clear();
+        if (e.shown === asset.url) setContent(e, asset.far ? null : placeholder(e.object), null);
+        release(asset.url, e.object.id); e.loading.delete(asset.url);
+      }
+      e.near = inside;
+      if (asset.far && e.shown !== asset.url) show(e, asset.far);
+    }
+    let active = models.filter(({ e }) => e.loading.has(e.asset!.url)).length;
+    for (const { e } of models) if (e.near && e.shown !== e.asset!.url && !e.loading.has(e.asset!.url) && !e.failed.has(e.asset!.url)) {
+      if (viewer && active >= NEAR_PARALLEL) break;
+      active++; show(e, e.asset!.url);
+    }
+  }
+  function remove(entry: Entry) {
+    group.remove(entry.root); setContent(entry, null, null); entries.delete(entry.object.id);
+    for (const [url, source] of [...sources]) if (source.users.has(entry.object.id)) release(url, entry.object.id);
   }
   return {
     group,
     get: (id: string) => entries.get(id)?.root ?? null,
+    /** Posisi penonton. Tanpa ini (di editor) semua model langsung dimuat penuh. */
+    viewFrom(point: { x: number; z: number }) { viewer = { x: point.x, z: point.z }; stream(); },
+    /** Ukuran asli model yang tidak mencatat ukurannya sendiri. */
+    async measure(asset: SceneAsset): Promise<[number, number, number]> {
+      if (asset.size) return asset.size;
+      const user = `ukur-${crypto.randomUUID()}`;
+      try { return new THREE.Box3().setFromObject(await acquire(asset.url, user).ready).getSize(new THREE.Vector3()).toArray(); }
+      finally { release(asset.url, user); }
+    },
     sync(objects: SceneObject[], assets: SceneAsset[]) {
       const ids = new Set(objects.map(o => o.id));
-      for (const [id, entry] of entries) if (!ids.has(id)) { group.remove(entry.root); disposeObject(entry.root, entry.kind !== "model"); entries.delete(id); }
+      for (const entry of [...entries.values()]) if (!ids.has(entry.object.id)) remove(entry);
       for (const object of objects) {
-        const signature = JSON.stringify(object), previous = entries.get(object.id);
-        if (previous?.signature === signature) continue;
-        if (previous) { group.remove(previous.root); disposeObject(previous.root, previous.kind !== "model"); }
+        const asset = object.kind === "model" ? assets.find(a => a.id === object.assetId) ?? null : null;
+        const look = lookOf(object, asset), previous = entries.get(object.id);
+        if (previous?.look === look) { previous.object = object; applyObjectTransform(previous.root, object); continue; }
+        if (previous) remove(previous);
         const root = new THREE.Group(); root.userData.objectId = object.id;
-        root.add(buildPreset(object)); applyObjectTransform(root, object); group.add(root);
-        entries.set(object.id, { signature, root, kind: object.kind });
-        if (object.kind === "model") {
-          const asset = assets.find(a => a.id === object.assetId);
-          if (!asset) { onAssetError(object.name); continue; }
-          void load(asset).then(source => {
-            if (disposed || entries.get(object.id)?.root !== root) return;
-            const model = cloneSkeleton(source);
-            model.traverse(n => {
-              const mesh = n as THREE.Mesh;
-              if (mesh.geometry) mesh.geometry = mesh.geometry.clone();
-              if (mesh.material) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => m.clone()) : mesh.material.clone();
-            });
-            const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-            if (!Number.isFinite(size.length()) || size.length() === 0) { disposeObject(model, false); throw new Error("Model kosong"); }
-            const normalizer = new THREE.Group(); normalizer.add(model);
-            model.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-            normalizer.scale.set(1 / Math.max(0.01, size.x), 1 / Math.max(0.01, size.y), 1 / Math.max(0.01, size.z));
-            root.children.forEach(child => disposeObject(child)); root.clear(); root.add(normalizer); root.updateMatrixWorld(true); onChange();
-          }).catch(() => { if (!disposed && entries.get(object.id)?.root === root) onAssetError(object.name); });
-        }
+        const entry: Entry = { object, look, root, content: null, shown: null, asset, near: false, loading: new Map(), failed: new Set() };
+        if (object.kind === "model") root.add(new THREE.Mesh(proxyGeometry, proxyMaterial));
+        setContent(entry, object.kind === "model" ? placeholder(object) : buildPreset(object), null);
+        if (object.kind === "model") entry.content?.traverse(node => { node.raycast = () => {}; });
+        applyObjectTransform(root, object); group.add(root); entries.set(object.id, entry);
+        if (object.kind === "model" && !asset) onAssetError(object.name);
       }
-      onChange();
+      stream(); onChange();
     },
     dispose() {
-      disposed = true; abort.abort();
-      for (const entry of entries.values()) disposeObject(entry.root, entry.kind !== "model");
-      sources.forEach(source => disposeObject(source)); sources.clear(); entries.clear(); group.clear();
+      disposed = true;
+      for (const entry of [...entries.values()]) remove(entry);
+      for (const source of sources.values()) { source.abort.abort(); if (source.scene) disposeObject(source.scene); }
+      sources.clear(); group.clear(); proxyGeometry.dispose(); proxyMaterial.dispose();
     },
   };
 }

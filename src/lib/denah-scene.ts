@@ -1,5 +1,5 @@
 import { EXPLORE_RADIUS, findSpawn, isWalkable, makeObstacle, type ExploreArea, type Obstacle, type PointXZ } from "./markaz-explore";
-import { visibleHouses, type Rect } from "./denah-layout";
+import { rectsOverlap, visibleHouses, type Rect } from "./denah-layout";
 
 export const SCENE_KINDS = ["building", "gate", "tree", "wall", "bench", "lamp", "sign", "model"] as const;
 export type SceneKind = typeof SCENE_KINDS[number];
@@ -13,10 +13,18 @@ export interface SceneDocument {
   version: 1; objects: SceneObject[]; hiddenBuildingIds: number[];
   spawn: (PointXZ & { heading: number }) | null;
 }
-export interface SceneAsset { id: string; name: string; url: string; bytes: number; vertices: number }
+export interface SceneAsset {
+  id: string; name: string; url: string; bytes: number; vertices: number;
+  /** Bentuk ringan untuk jarak jauh, gambar kecil, dan ukuran asli (lebar, tinggi, panjang). */
+  far?: string; thumb?: string; size?: [number, number, number];
+}
 export const EMPTY_SCENE: SceneDocument = { version: 1, objects: [], hiddenBuildingIds: [], spawn: null };
 export const MAX_SCENE_OBJECTS = 150;
 export const ASSET_MAX_BYTES = 3 * 1024 * 1024;
+export const ASSET_FAR_MAX_BYTES = 512 * 1024;
+export const ASSET_THUMB_MAX_BYTES = 200 * 1024;
+/** Hanya model di dekat karakter yang dimuat penuh, jadi batas ini untuk seluruh kawasan. */
+const MAX_SCENE_VERTICES = 1_500_000;
 export const PRESETS: { kind: Exclude<SceneKind, "model">; name: string; description: string; size: [number, number, number]; color: string }[] = [
   { kind: "building", name: "Gedung sakan", description: "Lantai, atap, dan warna", size: [10, 4.4, 8], color: "#e8ddc4" },
   { kind: "gate", name: "Gerbang", description: "Dua pilar, jalan di tengah", size: [6, 4, 0.8], color: "#e6dcc4" },
@@ -31,6 +39,33 @@ export function newSceneObject(kind: SceneKind, point: PointXZ, assetId: string 
   const preset = PRESETS.find(p => p.kind === kind);
   const [width, height, depth] = preset?.size ?? [5, 4, 5];
   return { id: crypto.randomUUID(), kind, name: preset?.name ?? "Model sendiri", assetId, ...point, rotation: 0, width, height, depth, floors: 1, roof: "gable", color: preset?.color ?? "#d8d8cc", solid: true, replacesBuildingId: null };
+}
+
+/** Skala seragam agar model pas di dalam tapak tanpa berubah bentuk. */
+export function fitSize([w, h, d]: [number, number, number], width: number, depth: number) {
+  const scale = Math.min(width / Math.max(w, 1e-6), depth / Math.max(d, 1e-6), 40 / Math.max(h, 1e-6));
+  const metres = (v: number) => Math.max(0.1, v * scale);
+  return { width: metres(w), height: metres(h), depth: metres(d) };
+}
+/** Ukuran asli dalam meter bila masuk akal untuk bangunan, atau null bila satuannya lain. */
+export function trueSize([width, height, depth]: [number, number, number]) {
+  const longest = Math.max(width, depth);
+  return longest >= 3 && longest <= 80 && height >= 0.1 && height <= 40 ? { width: Math.max(0.1, width), height, depth: Math.max(0.1, depth) } : null;
+}
+/** Perbesar atau perkecil semua sisi sekaligus, tanpa melewati batas ukuran denah. */
+export function scaleObject(o: Pick<SceneObject, "width" | "height" | "depth">, factor: number) {
+  const max = Math.min(80 / o.width, 40 / o.height, 80 / o.depth), min = Math.max(0.1 / o.width, 0.1 / o.height, 0.1 / o.depth);
+  const f = Math.max(min, Math.min(max, factor));
+  return { width: o.width * f, height: o.height * f, depth: o.depth * f };
+}
+export const wrapDegrees = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
+
+/** Hapus pilihan dari denah. Rumah peta yang digantikan ikut hilang, bukan muncul kembali. */
+export function removeFromScene(doc: SceneDocument, target: { type: "object"; id: string } | { type: "building"; id: number }): SceneDocument {
+  if (target.type === "building") return doc.hiddenBuildingIds.includes(target.id) ? doc : { ...doc, hiddenBuildingIds: [...doc.hiddenBuildingIds, target.id] };
+  const replaced = doc.objects.find(o => o.id === target.id)?.replacesBuildingId ?? null;
+  const next = { ...doc, objects: doc.objects.filter(o => o.id !== target.id) };
+  return replaced === null ? next : removeFromScene(next, { type: "building", id: replaced });
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -97,6 +132,17 @@ export function objectObstacles(o: SceneObject): Obstacle[] {
 export function placedBuildings(doc: SceneDocument) { return doc.objects.filter(o => o.kind === "building" || o.kind === "model"); }
 export function objectRect(o: SceneObject): Rect { return { x: o.x, z: o.z, width: o.width, depth: o.depth, rotation: o.rotation * Math.PI / 180 }; }
 
+/** Tempat kosong terdekat dari satu titik, supaya bangunan baru tidak bertumpuk dengan yang sudah dipasang. */
+export function freeSpot(doc: SceneDocument, size: { width: number; depth: number }, from: PointXZ): PointXZ {
+  const taken = doc.objects.map(objectRect), { width, depth } = size;
+  for (let ring = 0; ring < 6; ring++) for (let k = 0; k < (ring ? 8 : 1); k++) {
+    const angle = k * Math.PI / 4, reach = ring * (Math.max(width, depth) + 2);
+    const spot = { x: from.x + Math.cos(angle) * reach, z: from.z + Math.sin(angle) * reach };
+    if (Math.hypot(spot.x, spot.z) < EXPLORE_RADIUS - 1 && !taken.some(r => rectsOverlap(r, { ...spot, width, depth, rotation: 0 }))) return spot;
+  }
+  return { x: from.x, z: from.z };
+}
+
 /** Houses to draw and collide with: tidied, and clear of hand-placed buildings and the chosen spawn. */
 export function sceneHouses(area: ExploreArea, doc: SceneDocument) {
   const blockers = placedBuildings(doc).filter(o => o.solid).map(objectRect);
@@ -121,6 +167,6 @@ export function validateSceneReferences(doc: SceneDocument, area: ExploreArea, a
     if (!asset) throw new Error(`Aset untuk ${object.name} tidak tersedia. Unggah ulang atau pilih aset lain.`);
     vertices += asset.vertices;
   }
-  if (vertices > 300000) throw new Error("Model terlalu berat untuk kawasan. Kurangi jumlah model atau gunakan model lebih sederhana.");
+  if (vertices > MAX_SCENE_VERTICES) throw new Error("Model terlalu berat untuk kawasan. Kurangi jumlah model atau gunakan model lebih sederhana.");
   if (publishing && !sceneSpawn(area, doc)) throw new Error("Titik awal terhalang. Pindahkan ke tempat kosong sebelum menerbitkan.");
 }

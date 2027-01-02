@@ -91,6 +91,8 @@ export function createCharacter() {
   drape(0);
   return {
     avatar,
+    /** The built-in figure, without the soft shadow under its feet. */
+    body,
     animate(phase: number, moving: boolean, dt: number, sprinting: boolean) {
       blend += ((moving ? 1 : 0) - blend) * (1 - Math.exp(-12 * dt)); time += dt;
       const swing = Math.sin(phase) * blend, reach = sprinting ? 1.05 : 0.7;

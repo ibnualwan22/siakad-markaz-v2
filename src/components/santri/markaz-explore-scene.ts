@@ -5,15 +5,17 @@ import {
   type ExploreArea, type Obstacle, type PointXZ,
 } from "@/lib/markaz-explore";
 
-import { EMPTY_SCENE, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
+import { EMPTY_SCENE, fitSize, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
 import { planLandmarks } from "@/lib/denah-landmarks";
+import { QOAH_ASSET } from "@/lib/denah-real-buildings";
 import { rectPoints } from "@/lib/denah-layout";
 import { TRUNK_WIDTH, planTrees } from "@/lib/denah-trees";
 import { createSurfaces, grainTexture, metreUv } from "./denah-build-kit";
 import { createCharacter } from "./denah-character";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createCharacterMotion, type CharacterMotion } from "./denah-character-motion";
 import { createHouseLayer } from "./denah-house-layer";
 import { createLandmarkLayer } from "./denah-landmark-layer";
+import { createModelLoader } from "./denah-model-loader";
 import { createObjectLayer } from "./denah-objects";
 import { createTreeLayer } from "./denah-tree-layer";
 
@@ -77,8 +79,15 @@ function label(text: string) {
   return sprite;
 }
 
+/** Metres per second. */
+const WALK_SPEED = 3.4, RUN_SPEED = 7;
+/** The road lies 2.5 cm above the grass; feet stand on top of it. */
+const FEET = 0.03;
 /** Shadows cover this far around the character; the rest fades into plain daylight. */
 const SHADOW_RANGE = 48, SHADOW_STEP = 6;
+/** Direction towards the sun, and the two axes of its shadow map. */
+const SUN = new THREE.Vector3(-55, 80, 42).normalize();
+const SUN_SIDE = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), SUN_AXES = [SUN_SIDE, SUN.clone().cross(SUN_SIDE)];
 /** Below about 22 fps the scene drops detail one step at a time. */
 const SLOW_FRAME = 45, SLOW_SAMPLE = 45;
 
@@ -121,14 +130,14 @@ export function createExploreScene(
   canvas.tabIndex = 0; canvas.setAttribute("aria-label", "Jelajah Markaz 3D. WASD atau panah untuk berjalan, Shift untuk berlari, R kembali ke awal. Geser untuk memutar kamera.");
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline-offset:-4px";
   host.appendChild(canvas);
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.2, 260); // A nearer plane makes grass and road flicker in the distance.
   const collisionMeshes: THREE.Object3D[] = [];
   const markers = new THREE.Group();
   const sun = new THREE.DirectionalLight(0xfff0d6, 3.1), shadowAt = { x: Infinity, z: Infinity };
   const custom = createObjectLayer(() => {
     custom.group.traverse(node => { node.castShadow = node.receiveShadow = true; });
     shadowAt.x = Infinity;
-  }, onAssetError);
+  }, onAssetError, "building");
   let houses: ReturnType<typeof createHouseLayer> | undefined;
   const surfaces = createSurfaces(), landmarks = createLandmarkLayer(surfaces), trees = createTreeLayer();
   let slowFrames = 0, sampled = 0, detail = 2;
@@ -147,7 +156,7 @@ export function createExploreScene(
   // Install the cleanup path before building so failures also release partial GPU resources.
   const cleanup = () => {
     if (disposed) return;
-    disposed = true; cancelAnimationFrame(frame); observer.disconnect();
+    disposed = true; cancelAnimationFrame(frame); observer.disconnect(); motionOf?.stop();
     window.removeEventListener("keydown", keyDown); window.removeEventListener("keyup", keyUp);
     window.removeEventListener("blur", clearInput); document.removeEventListener("visibilitychange", visibility);
     canvas.removeEventListener("pointerdown", pointerDown); canvas.removeEventListener("pointermove", pointerMove);
@@ -205,8 +214,7 @@ export function createExploreScene(
   const observer = new ResizeObserver(resize);
   let character: ReturnType<typeof createCharacter>;
   const glbMixers: THREE.AnimationMixer[] = [];
-  let walkAction: THREE.AnimationAction | null = null;
-  let idleAction: THREE.AnimationAction | null = null;
+  let motionOf: CharacterMotion | null = null;
   let qoahPlaced = false;
 
   /** Swap pinned houses for landmarks; drawing and collision always change together. */
@@ -224,10 +232,9 @@ export function createExploreScene(
     return new Set(plan.landmarks.filter(l => l.banner).map(l => l.id));
   }
 
-  const QOAH_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567215/denah3d-demo/qoah-baharun.glb";
-  const MASCOT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567217/denah3d-demo/maskot-elang.glb";
-  const CHARACTER_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567218/denah3d-demo/karakter-peci.glb";
-  const CHARACTER_BANAT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798613970/denah3d-demo/karakter-hijab.glb";
+  const MASCOT_URL = "/models/markaz/karakter/maskot-elang.glb";
+  const CHARACTER_URL = "/models/markaz/karakter/santri-peci.glb";
+  const CHARACTER_BANAT_URL = "/models/markaz/karakter/santri-hijab.glb";
   function fitHeight(obj: THREE.Object3D, height: number) {
     const box = new THREE.Box3().setFromObject(obj);
     const size = box.getSize(new THREE.Vector3());
@@ -237,46 +244,33 @@ export function createExploreScene(
     obj.position.x -= c.x * s; obj.position.z -= c.z * s; obj.position.y -= box.min.y * s;
     return size.multiplyScalar(s);
   }
-  function playClip(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }, names: string[], existing?: THREE.AnimationMixer) {
+  function playClip(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }, names: string[]) {
     const clip = gltf.animations.find(a => names.some(n => a.name.toLowerCase().includes(n))) ?? gltf.animations[0];
     if (!clip) return null;
-    const mixer = existing ?? new THREE.AnimationMixer(gltf.scene);
-    if (!existing) glbMixers.push(mixer);
+    const mixer = new THREE.AnimationMixer(gltf.scene); glbMixers.push(mixer);
     const action = mixer.clipAction(clip);
     action.play();
     return action;
   }
-  /** Qoah Baharun memakai model aslinya, menghadap jalan; maskot elang menyambut di depannya. */
+  /** Titik Qoah Baharun tanpa bangunan dari admin memakai model aslinya; maskot elang menyambut di depannya. */
   function placeQoah(items: ReturnType<typeof planLandmarks>["landmarks"]) {
     if (qoahPlaced) return;
-    const qoah = items.find(l => /baharun/i.test(l.name));
-    if (!qoah) return;
+    const qoah = items.find(l => /baharun/i.test(l.name) && l.kind === "qoah"), own = qoah?.objectId ? layout.objects.find(o => o.id === qoah.objectId) : null;
+    const body = own ? objectRect(own) : qoah?.body; if (!qoah || !body) return;
     qoahPlaced = true;
-    // Pin Qoah menempel pada objek aula buatan admin, jadi body landmark kosong;
-    // pakai kotak objek itu sebagai tapak model aslinya.
-    const aula = layout.objects.find(o => /gedung aula/i.test(o.name));
-    const body = qoah.body ?? (aula ? { x: aula.x, z: aula.z, width: aula.width, depth: aula.depth, rotation: (aula.rotation ?? 0) * Math.PI / 180 } : { x: 0, z: 0, width: 18, depth: 14, rotation: 0 });
+    const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) }, loader = createModelLoader();
     const root = qoah.buildingId !== null ? landmarks.get(qoah.buildingId) : null;
-    if (root) root.visible = false;
-    const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) };
-    const loader = new GLTFLoader();
-    loader.loadAsync(QOAH_URL).then(gltf => {
-      if (disposed) return;
-      const obj = gltf.scene;
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const s = Math.min(body.width / (size.x || 1), (body.depth + 6) / (size.z || 1));
-      obj.scale.multiplyScalar(s);
-      const c = box.getCenter(new THREE.Vector3());
-      const wrap = new THREE.Group();
-      obj.position.set(-c.x * s, -box.min.y * s, -c.z * s);
-      wrap.add(obj);
-      wrap.position.set(body.x, 0, body.z);
-      wrap.rotation.y = body.rotation;
-      wrap.traverse(n => { n.receiveShadow = true; });
-      scene.add(wrap); collisionMeshes.push(wrap);
-      shadowAt.x = Infinity;
-    }).catch(() => { if (root) root.visible = true; qoahPlaced = false; });
+    if (!own) {
+      if (root) root.visible = false;
+      loader.loadAsync(QOAH_ASSET.url).then(gltf => {
+        if (disposed) return;
+        const wrap = new THREE.Group(), size = fitSize(QOAH_ASSET.size!, body.width, body.depth + 6);
+        gltf.scene.scale.setScalar(size.width / QOAH_ASSET.size![0]); wrap.add(gltf.scene);
+        wrap.position.set(body.x, 0, body.z); wrap.rotation.y = body.rotation;
+        wrap.traverse(n => { n.castShadow = n.receiveShadow = true; });
+        scene.add(wrap); shadowAt.x = Infinity;
+      }).catch(() => { if (root) root.visible = true; qoahPlaced = false; });
+    }
     loader.loadAsync(MASCOT_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
@@ -294,24 +288,25 @@ export function createExploreScene(
   /** Karakter santri: banat memakai model hijab kuning, banin anak peci; karakter bawaan jadi cadangan sampai model termuat. */
   function loadCharacterModel() {
     const banat = gender === "BANAT";
-    new GLTFLoader().loadAsync(banat ? CHARACTER_BANAT_URL : CHARACTER_URL).then(gltf => {
+    createModelLoader().loadAsync(banat ? CHARACTER_BANAT_URL : CHARACTER_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
       fitHeight(obj, 1.65);
       
-      character.avatar.children.forEach(child => { child.visible = false; });
-      character.avatar.add(obj);
-      const mixer = new THREE.AnimationMixer(gltf.scene);
-      glbMixers.push(mixer);
-      walkAction = playClip(gltf, banat ? ["jalan"] : ["berjalan"], mixer);
-      idleAction = playClip(gltf, banat ? ["loop"] : ["berkedip"], mixer);
-      if (walkAction && idleAction && walkAction !== idleAction) walkAction.setEffectiveWeight(0);
+      const lean = new THREE.Group(); lean.add(obj);
+      obj.traverse(node => { node.receiveShadow = true; node.frustumCulled = false; });
+      character.body.visible = false; character.avatar.add(lean);
+      motionOf = createCharacterMotion(obj, gltf.animations, lean);
     }).catch(() => {});
   }
   function moveSun() {
     if (Math.hypot(position.x - shadowAt.x, position.z - shadowAt.z) < SHADOW_STEP) return;
     shadowAt.x = position.x; shadowAt.z = position.z;
-    sun.target.position.set(position.x, 0, position.z); sun.position.set(position.x - 55, 80, position.z + 42);
+    // Moving the sun in whole shadow pixels keeps shadow edges on grass and road from crawling.
+    const texel = SHADOW_RANGE * 2 / sun.shadow.mapSize.x, at = new THREE.Vector3(position.x, 0, position.z);
+    sun.target.position.copy(SUN).multiplyScalar(at.dot(SUN));
+    for (const axis of SUN_AXES) sun.target.position.addScaledVector(axis, Math.round(at.dot(axis) / texel) * texel);
+    sun.position.copy(sun.target.position).addScaledVector(SUN, 105);
     renderer.shadowMap.needsUpdate = true;
   }
   /** Slow devices first lose sharpness, then shadows; movement stays usable. */
@@ -326,6 +321,7 @@ export function createExploreScene(
     sampled = slowFrames = 0;
   }
 
+  const sprinting = () => running || keys.has("ShiftLeft") || keys.has("ShiftRight");
   function tick(now: number) {
     if (disposed || failed || document.hidden) return;
     frame = requestAnimationFrame(tick);
@@ -337,7 +333,7 @@ export function createExploreScene(
       const right = motion.x + Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
       const forward = motion.z + Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
       const v = movementVector(right, forward, yaw);
-      const speed = running || keys.has("ShiftLeft") || keys.has("ShiftRight") ? 6 : 3.4;
+      const speed = sprinting() ? RUN_SPEED : WALK_SPEED;
       const next = movePlayer(position, { x: v.x * speed * dt, z: v.z * speed * dt }, obstacles);
       moved = Math.hypot(next.x - position.x, next.z - position.z);
       if (moved > 0.001) {
@@ -346,16 +342,15 @@ export function createExploreScene(
       }
       position = next; gait += moved * 4.5;
     }
-    character.avatar.position.set(position.x, 0, position.z); character.avatar.rotation.y = heading;
-    character.animate(gait, moved > 0.001, paused ? 0 : dt, running || keys.has("ShiftLeft") || keys.has("ShiftRight"));
+    character.avatar.position.set(position.x, FEET, position.z); character.avatar.rotation.y = heading;
+    if (!motionOf) character.animate(gait, moved > 0.001, paused ? 0 : dt, sprinting());
     if (!paused) {
-      const walking = moved > 0.001;
-      if (walkAction && idleAction && walkAction !== idleAction) {
-        walkAction.setEffectiveWeight(walking ? 1 : 0);
-        idleAction.setEffectiveWeight(walking ? 0 : 1);
-      }
+      motionOf?.update(dt, moved > 0.001, sprinting());
       glbMixers.forEach(m => m.update(dt));
     }
+    // A slightly wider view makes running feel faster.
+    const view = THREE.MathUtils.lerp(camera.fov, moved > 0.001 && sprinting() ? 62 : 55, 1 - Math.exp(-5 * dt));
+    if (Math.abs(view - camera.fov) > 0.01) { camera.fov = view; camera.updateProjectionMatrix(); }
     target.set(position.x, 1.3, position.z);
     cameraTarget.lerp(target, snapCamera ? 1 : 1 - Math.exp(-12 * dt));
     desired.set(Math.sin(yaw) * Math.cos(pitch) * distance, Math.sin(pitch) * distance + 0.5, Math.cos(yaw) * Math.cos(pitch) * distance).add(cameraTarget);
@@ -368,7 +363,7 @@ export function createExploreScene(
     camera.position.lerp(desired, snapCamera || hit ? 1 : 1 - Math.exp(-14 * dt));
     camera.lookAt(cameraTarget); snapCamera = false;
     if (now - lastStatus > 120 || !lastStatus) {
-      lastStatus = now;
+      lastStatus = now; custom.viewFrom(position);
       const near = [...pois].sort((a, b) => Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z));
       pois.forEach(p => { p.marker.visible = near.slice(0, 2).includes(p) && Math.hypot(p.x - position.x, p.z - position.z) < 65; });
       const first = near[0], d = first ? Math.hypot(first.x - position.x, first.z - position.z) : Infinity;
@@ -388,7 +383,7 @@ export function createExploreScene(
     const grass = grainTexture(205, 110, 512, 26); grass.repeat.set(120, 120);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0x93a565, roughness: 1, map: grass }));
     ground.receiveShadow = true;
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; scene.add(ground);
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; scene.add(ground);
 
     // Flat segment strips and round joins preserve road intersections without Catmull-Rom shortcuts.
     for (const shoulder of [true, false]) {
@@ -419,7 +414,8 @@ export function createExploreScene(
 
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     boundary.rotation.x = -Math.PI / 2; boundary.position.y = 0.05; scene.add(boundary);
-    custom.sync(layout.objects.filter(o => !/gedung aula/i.test(o.name)), assets); scene.add(custom.group); collisionMeshes.push(custom.group);
+    custom.viewFrom(position);
+    custom.sync(layout.objects, assets); scene.add(custom.group); collisionMeshes.push(custom.group);
     character = createCharacter(); scene.add(character.avatar, markers); loadCharacterModel();
     resize(); observer.observe(host);
     window.addEventListener("keydown", keyDown); window.addEventListener("keyup", keyUp);

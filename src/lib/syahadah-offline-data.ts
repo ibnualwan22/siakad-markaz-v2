@@ -534,15 +534,17 @@ function periodeDanTahun(tpl: TemplateSyahadahMini) {
     tpl.tgl_mulai_arab && tpl.tgl_selesai_arab
       ? `${tanpaTahunAkhir(tpl.tgl_mulai_arab)} إلى ${tpl.tgl_selesai_arab}`
       : "........";
-  // Tahun pembelajaran: dari tanggal mulai periode (Masehi + Hijri).
-  const tglMulai =
-    parseTanggalIndo(tpl.tgl_mulai_indo) ||
+  // Tahun pembelajaran: dari tanggal SELESAI periode (Masehi + Hijri) —
+  // periode lintas tahun (mis. 21 Des 2026–2 Jan 2027) tahunnya 2027,
+  // sama dengan tahun yang tertulis di tanggal selesai baris periode.
+  const tglSelesai =
     parseTanggalIndo(tpl.tgl_selesai_indo) ||
+    parseTanggalIndo(tpl.tgl_mulai_indo) ||
     new Date();
   return {
     periode,
-    tahunMiladiyah: toArabDigits(tglMulai.getFullYear()),
-    tahunHijriyah: toArabDigits(tahunHijriDari(tglMulai)),
+    tahunMiladiyah: toArabDigits(tglSelesai.getFullYear()),
+    tahunHijriyah: toArabDigits(tahunHijriDari(tglSelesai)),
   };
 }
 

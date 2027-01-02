@@ -53,7 +53,7 @@ test("bundled characters carry no editor floor and stay light", async () => {
   const io = new WebIO().registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization, KHRTextureTransform]).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
   for (const [name, clip] of [["santri-peci", "jalan"], ["santri-hijab", "jalan"], ["maskot-elang", "lambaikan"]]) {
     const data = readFileSync(`public/models/markaz/karakter/${name}.glb`), doc = await io.readBinary(new Uint8Array(data)), { min, max } = getBounds(doc.getRoot().listScenes()[0]);
-    assert.ok(data.length < 800_000); assert.ok(max[0] - min[0] < 2 && max[2] - min[2] < 2, `${name} masih membawa alas`);
+    assert.ok(data.length < 900_000); assert.ok(max[0] - min[0] < 2 && max[2] - min[2] < 2, `${name} masih membawa alas`);
     assert.ok(doc.getRoot().listAnimations().some(a => a.getName().toLowerCase().includes(clip)));
   }
 });

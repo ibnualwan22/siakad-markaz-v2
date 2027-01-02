@@ -41,5 +41,5 @@ Uji Chromium lokal memakai data lokasi contoh dan WebGL perangkat lunak: keyboar
 - **Lari**: 7 meter per detik (jalan 3,4), badan condong, siku menekuk, pandangan sedikit melebar.
   Tombol Lari bereaksi saat disentuh karena sentuhan kedua tidak menghasilkan "klik".
 - Karakter dan maskot disimpan di `public/models/markaz/karakter`, diringankan dengan
-  `scripts/prepare-denah-characters.ts` (dari 3-4 MB menjadi sekitar 0,5 MB). Tepi tiap potongan
-  dikunci karena wajah tersusun dari beberapa bagian.
+  `scripts/prepare-denah-characters.ts` (dari 3-4 MB menjadi 0,6-0,8 MB). Tepi tiap potongan
+  dikunci karena wajah tersusun dari beberapa bagian, dan galatnya kecil agar tulisan di dada utuh.

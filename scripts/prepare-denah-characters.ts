@@ -1,6 +1,6 @@
 /**
  * Ringankan karakter Jelajah 3D tanpa mengubah sendi dan animasinya.
- *   npx tsx scripts/prepare-denah-characters.ts <masukan.glb> <keluaran.glb> <segitiga> <animasi,...>
+ *   npx tsx scripts/prepare-denah-characters.ts <masukan.glb> <keluaran.glb> <segitiga> <animasi,...> [galat]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { Logger, WebIO } from "@gltf-transform/core";
@@ -11,8 +11,8 @@ import sharp from "sharp";
 import { removeSurroundings, repairMaterials, summarizePixels } from "../src/lib/denah-optimize-clean";
 
 async function main() {
-  const [input, output, budget, clips] = process.argv.slice(2);
-  if (!clips) throw new Error("Pakai: npx tsx scripts/prepare-denah-characters.ts <masukan.glb> <keluaran.glb> <segitiga> <animasi,...>");
+  const [input, output, budget, clips, error = "0.0015"] = process.argv.slice(2);
+  if (!clips) throw new Error("Pakai: npx tsx scripts/prepare-denah-characters.ts <masukan.glb> <keluaran.glb> <segitiga> <animasi,...> [galat]");
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const io = new WebIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMeshQuantization, KHRTextureTransform])
     .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
@@ -30,9 +30,10 @@ async function main() {
     const indices = primitive.getIndices(), position = primitive.getAttribute("POSITION")!; if (!indices) continue;
     const points = new Float32Array(position.getCount() * 3), point = [0, 0, 0];
     for (let i = 0; i < position.getCount(); i++) points.set(position.getElement(i, point), i * 3);
-    // Mata dan jari dijaga agar tidak hancur; tepi dikunci karena wajah tersusun dari beberapa potongan.
+    // Mata dan jari dijaga agar tidak hancur; tepi dikunci karena wajah tersusun dari beberapa potongan,
+    // dan galatnya kecil supaya kain tidak menembus tulisan di dada.
     const count = Math.max(Math.min(indices.getCount(), 360), Math.floor(indices.getCount() * ratio / 3) * 3);
-    const [result] = MeshoptSimplifier.simplify(new Uint32Array(indices.getArray()!), points, 3, count, 0.01, ["LockBorder"]);
+    const [result] = MeshoptSimplifier.simplify(new Uint32Array(indices.getArray()!), points, 3, count, Number(error), ["LockBorder"]);
     indices.setArray(new Uint32Array(result));
   }
   await doc.transform(unweld(), weld());

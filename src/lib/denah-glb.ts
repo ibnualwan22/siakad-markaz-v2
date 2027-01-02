@@ -47,7 +47,7 @@ export function validateGlb(bytes: Uint8Array): { vertices: number } {
     if (v.buffer !== 0 || !Number.isInteger(start) || !Number.isInteger(size) || Number(start) < 0 || Number(size) < 0 || Number(start) + Number(size) > binSize) invalid();
   }
   const images = list(doc.images ?? []);
-  if (images.length > 16) invalid("Maksimal 16 tekstur per model.");
+  if (images.length > 64) invalid("Maksimal 64 tekstur per model.");
   for (const input of images) {
     const image = object(input);
     if (!["image/png", "image/jpeg", "image/webp"].includes(String(image.mimeType)) || !Number.isInteger(image.bufferView)) invalid("Gunakan tekstur PNG, JPEG, atau WebP yang tertanam dalam GLB.");

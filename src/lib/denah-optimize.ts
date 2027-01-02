@@ -1,10 +1,13 @@
 import { type Document, Logger, type Material, WebIO } from "@gltf-transform/core";
-import { EXTMeshoptCompression, EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMaterialsPBRSpecularGlossiness, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureTransform } from "@gltf-transform/extensions";
-import { cloneDocument, dedup, flatten, getBounds, join, meshopt, metalRough, prune, simplify, unpartition, unweld, weld, clearNodeTransform } from "@gltf-transform/functions";
+import { EXTMeshoptCompression, EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMaterialsPBRSpecularGlossiness, KHRMaterialsTransmission, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureTransform } from "@gltf-transform/extensions";
+import { cloneDocument, dedup, flatten, getBounds, join, meshopt, metalRough, palette, prune, unpartition, unweld, weld, clearNodeTransform } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
+import { keepVisible } from "./denah-optimize-visible";
+import { cutBelow, removeSurroundings, repairMaterials, type SampleImage } from "./denah-optimize-clean";
 
 /** Mengecilkan satu gambar; dipisah karena browser memakai canvas dan Node memakai sharp. */
 export type ShrinkImage = (image: Uint8Array, mimeType: string, maxSize: number) => Promise<{ image: Uint8Array; mimeType: string }>;
+export interface ImageTools { shrink: ShrinkImage; sample: SampleImage }
 export interface OptimizedModel {
   /** Model yang dilihat dari dekat. */
   near: Uint8Array;
@@ -18,6 +21,10 @@ export interface OptimizeOptions {
   maxBytes: number;
   /** Putaran model (derajat) agar sisi depannya menghadap +z, seperti rumah lain di denah. */
   turn?: number;
+  /** Nama bagian yang tidak ikut, misalnya potongan jalan di depan bangunan. */
+  drop?: (name: string) => boolean;
+  /** Buang jalan dan trotoar di luar bangunan; untuk unggahan yang bagiannya tidak dipilih satu per satu. */
+  trimPaving?: boolean;
   onProgress?: (step: string) => void;
 }
 
@@ -32,8 +39,8 @@ const FAR_LEVEL = { triangles: 1_500, texture: 256, error: 0.08 };
 const MAX_VERTICES = 100_000;
 
 function reader() {
-  return new WebIO()
-    .registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMaterialsPBRSpecularGlossiness, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureTransform])
+  return new WebIO().setLogger(new Logger(Logger.Verbosity.ERROR))
+    .registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMaterialsPBRSpecularGlossiness, KHRMaterialsTransmission, KHRMaterialsUnlit, KHRMeshQuantization, KHRTextureTransform])
     .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 }
 
@@ -52,26 +59,52 @@ function simplifyMaterial(material: Material, keepNormal: boolean) {
   if (!keepNormal) material.setNormalTexture(null);
 }
 
-async function reduce(source: Document, level: { triangles: number; texture: number; error: number }, shrink: ShrinkImage, far: boolean) {
+async function reduce(source: Document, level: { triangles: number; texture: number; error: number }, { shrink }: ImageTools, far: boolean) {
   const doc = cloneDocument(source).setLogger(source.getLogger());
   for (const material of doc.getRoot().listMaterials()) simplifyMaterial(material, !far);
   await doc.transform(prune());
   const before = triangleCount(doc);
-  if (before > level.triangles) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: level.triangles / before, error: level.error, lockBorder: false }));
+  if (before > level.triangles) await thin(doc, level.triangles / before, level.error);
   // Model dari banyak potongan kecil tidak bisa disederhanakan dengan rapi.
   // Dari jauh potongan itu tidak terlihat, jadi bentuk kasar sudah cukup.
   if (far && triangleCount(doc) > level.triangles * 2) await sloppy(doc, level.triangles);
-  const textures = doc.getRoot().listTextures();
+  const textures = doc.getRoot().listTextures(), limit = textures.length > 16 ? 256 : textures.length > 8 ? 512 : 1024;
   for (const texture of textures) {
     const image = texture.getImage();
-    if (!image) continue;
+    if (!image || /^Palette/.test(texture.getName())) continue;
     const isNormal = doc.getRoot().listMaterials().some(m => m.getNormalTexture() === texture);
-    const small = await shrink(image, texture.getMimeType(), isNormal ? Math.min(512, level.texture) : level.texture);
+    const small = await shrink(image, texture.getMimeType(), Math.min(level.texture, limit, isNormal ? 512 : 4096));
     texture.setImage(small.image).setMimeType(small.mimeType).setURI("");
   }
   if (textures.some(t => t.getMimeType() === "image/webp")) doc.createExtension(EXTTextureWebP).setRequired(true);
   await doc.transform(prune(), dedup(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
   return { bytes: await reader().writeBinary(doc), triangles: triangleCount(doc), vertices: vertexCount(doc) };
+}
+
+/** Sederhanakan sambil membuang serpihan lepas yang lebih kecil dari batas galat. */
+async function thin(doc: Document, ratio: number, error: number) {
+  for (const primitive of primitives(doc)) {
+    const indices = primitive.getIndices(), position = primitive.getAttribute("POSITION");
+    if (!indices || !position) continue;
+    const points = new Float32Array(position.getCount() * 3), point = [0, 0, 0];
+    for (let i = 0; i < position.getCount(); i++) points.set(position.getElement(i, point), i * 3);
+    const count = Math.max(3, Math.floor(indices.getCount() * ratio / 3) * 3);
+    const [result] = MeshoptSimplifier.simplify(new Uint32Array(indices.getArray()!), points, 3, count, error, ["Prune"]);
+    if (result.length) indices.setArray(new Uint32Array(result)); else primitive.dispose();
+  }
+  await doc.transform(unweld(), weld());
+}
+
+/** Bagian kembar (pintu, jendela) berbagi satu bentuk; pisahkan dulu agar posisinya bisa dipanggang sendiri-sendiri. */
+function separateInstances(doc: Document) {
+  const used = new Set<unknown>();
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh(); if (!mesh) continue;
+    if (!used.has(mesh)) { used.add(mesh); continue; }
+    const copy = mesh.clone();
+    for (const primitive of copy.listPrimitives()) { copy.removePrimitive(primitive); copy.addPrimitive(primitive.clone()); }
+    node.setMesh(copy); used.add(copy);
+  }
 }
 
 async function sloppy(doc: Document, target: number) {
@@ -89,7 +122,7 @@ async function sloppy(doc: Document, target: number) {
 }
 
 /** Kecilkan GLB besar menjadi sepasang model ringan, di browser admin maupun di Node. */
-export async function optimizeModel(input: Uint8Array, shrink: ShrinkImage, { maxBytes, turn = 0, onProgress = () => {} }: OptimizeOptions): Promise<OptimizedModel> {
+export async function optimizeModel(input: Uint8Array, tools: ImageTools, { maxBytes, turn = 0, drop = () => false, trimPaving = false, onProgress = () => {} }: OptimizeOptions): Promise<OptimizedModel> {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   onProgress("Membaca model");
   let doc: Document;
@@ -106,9 +139,14 @@ export async function optimizeModel(input: Uint8Array, shrink: ShrinkImage, { ma
     if (/^(JOINTS|WEIGHTS|TANGENT)/.test(name) || (name.startsWith("TEXCOORD_") && Number(name.slice(9)) > 1)) p.setAttribute(name, null);
   }
   for (const p of primitives(doc)) p.listTargets().forEach(t => { p.removeTarget(t); t.dispose(); });
-  await doc.transform(metalRough(), dedup(), flatten(), prune());
+  await doc.transform(metalRough());
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
-  if (!scene || !triangleCount(doc)) throw new Error("Model kosong.");
+  if (!scene) throw new Error("Model kosong.");
+  const ground = removeSurroundings(scene, drop, trimPaving);
+  onProgress("Merapikan warna");
+  await repairMaterials(doc, scene, tools.sample);
+  await doc.transform(dedup(), flatten(), prune());
+  if (!triangleCount(doc)) throw new Error("Model kosong.");
   // Transformasi dipanggang ke titik, lalu model ditaruh di tanah dan dipusatkan.
   if (turn) {
     const half = turn * Math.PI / 360;
@@ -117,6 +155,10 @@ export async function optimizeModel(input: Uint8Array, shrink: ShrinkImage, { ma
       scene.removeChild(node); pivot.addChild(node); scene.addChild(pivot);
     }
   }
+  await doc.transform(flatten());
+  separateInstances(doc);
+  for (const node of scene.listChildren()) clearNodeTransform(node);
+  if (ground !== null) { await doc.transform(weld()); cutBelow(doc, ground); await doc.transform(prune()); }
   const { min, max } = getBounds(scene);
   const size = max.map((v, i) => v - min[i]) as [number, number, number];
   if (!size.every(v => Number.isFinite(v)) || Math.max(...size) <= 0) throw new Error("Ukuran model tidak terbaca.");
@@ -127,16 +169,19 @@ export async function optimizeModel(input: Uint8Array, shrink: ShrinkImage, { ma
   await doc.transform(flatten());
   for (const node of scene.listChildren()) clearNodeTransform(node);
   onProgress("Menyederhanakan bentuk");
-  await doc.transform(join({ keepMeshes: false, keepNamed: false }), weld(), prune());
+  await doc.transform(palette({ min: 2 }), join({ keepMeshes: false, keepNamed: false }), weld(), prune());
   const before = triangleCount(doc);
-  let near = await reduce(doc, NEAR_LEVELS[0], shrink, false);
+  onProgress("Membuang bagian yang tidak terlihat");
+  keepVisible(doc);
+  await doc.transform(prune(), unweld(), weld());
+  let near = await reduce(doc, NEAR_LEVELS[0], tools, false);
   for (const level of NEAR_LEVELS.slice(1)) {
     if (near.bytes.byteLength <= maxBytes && near.vertices <= MAX_VERTICES) break;
     onProgress("Mengecilkan lagi agar muat");
-    near = await reduce(doc, level, shrink, false);
+    near = await reduce(doc, level, tools, false);
   }
   if (near.bytes.byteLength > maxBytes || near.vertices > MAX_VERTICES) throw new Error("Model ini terlalu rumit untuk dikecilkan otomatis. Gabungkan bagian-bagiannya di aplikasi 3D, lalu coba lagi.");
   onProgress("Membuat versi jarak jauh");
-  const far = await reduce(doc, FAR_LEVEL, shrink, true);
+  const far = await reduce(doc, FAR_LEVEL, tools, true);
   return { near: near.bytes, far: far.bytes, size, triangles: { before: Math.round(before), near: Math.round(near.triangles), far: Math.round(far.triangles) } };
 }

@@ -13,6 +13,8 @@ test("bundled models are self-contained valid GLBs and their metadata matches", 
     const data = readFileSync(`public${asset.url}`);
     assert.equal(data.length, asset.bytes);
     assert.equal(validateGlb(data).vertices, asset.vertices);
+    if (asset.far) assert.ok(validateGlb(readFileSync(`public${asset.far}`)).vertices < asset.vertices / 2);
+    if (asset.thumb) assert.equal(readFileSync(`public${asset.thumb}`).toString("latin1", 1, 4), "PNG");
   }
 });
 

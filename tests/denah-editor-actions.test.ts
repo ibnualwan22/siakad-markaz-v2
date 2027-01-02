@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EMPTY_SCENE, fitSize, freeSpot, newSceneObject, objectRect, removeFromScene, scaleObject, wrapDegrees, type SceneDocument } from "../src/lib/denah-scene";
 import { angleToRoad, rectsOverlap } from "../src/lib/denah-layout";
+import { QOAH_ASSET, withRealBuildings } from "../src/lib/denah-real-buildings";
+import { trueSize } from "../src/lib/denah-scene";
 import { uploadedModelId, withUploadedExtras } from "../src/lib/denah-uploaded-assets";
 import type { ExploreArea } from "../src/lib/markaz-explore";
 
@@ -43,9 +45,25 @@ test("uploaded models carry their size, far shape and picture without extra data
   const id = uploadedModelId("0f8b2c1e-1111-4222-8333-944445555666", [26, 24, 18]);
   const asset = { id: "u", name: "Sakan", url: `https://res.cloudinary.com/x/raw/upload/v12345/${id}.glb`, bytes: 1, vertices: 3 };
   const full = withUploadedExtras(asset);
-  assert.ok(Math.abs(full.size![0] / full.size![2] - 26 / 18) < 1e-3);
+  assert.deepEqual(full.size, [26, 24, 18]);
   assert.equal(full.far, `https://res.cloudinary.com/x/raw/upload/${id}.far.glb`);
   assert.equal(full.thumb, `https://res.cloudinary.com/x/raw/upload/${id}.png`);
   const old = { ...asset, url: "https://res.cloudinary.com/x/raw/upload/v1/denah-models/abc.glb" };
   assert.equal(withUploadedExtras(old), old);
+});
+
+test("the old hall becomes the real Qoah without growing its footprint", () => {
+  const hall = { ...newSceneObject("model", { x: 3, z: 4 }, "builtin-hall"), name: "Gedung aula", width: 18, height: 7, depth: 14, rotation: 30 };
+  const [qoah] = withRealBuildings({ ...EMPTY_SCENE, objects: [hall] }).objects;
+  assert.equal(qoah.assetId, QOAH_ASSET.id);
+  assert.deepEqual([qoah.id, qoah.x, qoah.z, qoah.rotation], [hall.id, 3, 4, 30]);
+  assert.ok(qoah.width <= 18 && qoah.depth <= 14 + 1e-9);
+  assert.ok(Math.abs(qoah.width / qoah.depth - QOAH_ASSET.size![0] / QOAH_ASSET.size![2]) < 1e-6);
+  const other = { ...EMPTY_SCENE, objects: [{ ...hall, name: "Masjid" }] };
+  assert.equal(withRealBuildings(other), other);
+});
+
+test("only plausible building sizes are taken as real metres", () => {
+  assert.deepEqual(trueSize([14, 5.3, 23.7]), { width: 14, height: 5.3, depth: 23.7 });
+  for (const size of [[0.2, 0.1, 0.3], [1400, 530, 2370], [10, 60, 10]] as [number, number, number][]) assert.equal(trueSize(size), null);
 });

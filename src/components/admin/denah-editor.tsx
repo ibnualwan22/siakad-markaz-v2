@@ -7,7 +7,7 @@ import { angleToRoad, tidyHouses } from "@/lib/denah-layout";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Armchair, Box, Building2, Copy, DoorOpen, Eraser, Fence, Flag, Lamp, MapPin, Maximize2, Minus, MousePointer2, Play, Plus, Redo2, Replace, RotateCcw, RotateCw, Save, Send, Signpost, SquareDashedMousePointer, Trash2, Trees, Undo2, Upload, X } from "lucide-react";
-import { EMPTY_SCENE, MAX_SCENE_OBJECTS, PRESETS, fitSize, freeSpot, newSceneObject, objectRect, parseScene, removeFromScene, scaleObject, sceneSpawn, wrapDegrees, type SceneAsset, type SceneDocument, type SceneKind, type SceneObject } from "@/lib/denah-scene";
+import { EMPTY_SCENE, MAX_SCENE_OBJECTS, PRESETS, fitSize, freeSpot, newSceneObject, parseScene, removeFromScene, scaleObject, sceneSpawn, trueSize, wrapDegrees, type SceneAsset, type SceneDocument, type SceneKind, type SceneObject } from "@/lib/denah-scene";
 import { EXPLORE_RADIUS, toLocal, type ExploreArea, type PointXZ } from "@/lib/markaz-explore";
 import { createEditorScene, type EditorSelection, type HandleKind, type HandleLayout } from "./denah-editor-scene";
 import type { ExploreLocation } from "../santri/markaz-explore-scene";
@@ -22,6 +22,8 @@ const metres = (v: number) => v.toLocaleString("id-ID", { maximumFractionDigits:
 const megabytes = (v: number) => `${(v / 1024 / 1024).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
 const thumbOf = (asset: SceneAsset) => asset.thumb ?? (asset.id.startsWith("builtin-") ? asset.url.replace(".glb", ".png") : null);
 const presetIcons = { building: Building2, tree: Trees, gate: DoorOpen, wall: Fence, bench: Armchair, lamp: Lamp, sign: Signpost };
+
+const isSimple = (a: SceneAsset) => a.id === "builtin-hall" || a.id.startsWith("builtin-house-");
 
 /** Gambar model; unggahan lama yang belum punya gambar memakai ikon. */
 function AssetThumb({ asset }: { asset: SceneAsset }) {
@@ -163,6 +165,8 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
     if (asset.id.startsWith("builtin-house-")) return [9, 4.4, 8] as [number, number, number];
     return await controller.current?.measure(asset) ?? [12, 8, 10] as [number, number, number];
   }
+  /** Rumah bawaan hanya ilustrasi, jadi ukurannya mengikuti tapak. Model lain memakai meter sungguhan. */
+  const metric = (asset: SceneAsset, size: [number, number, number]) => isSimple(asset) ? null : trueSize(size);
   /** Pasang aset: mengganti yang sedang dipilih, di titik yang dituju, atau di tengah pandangan. */
   async function add(kind: SceneKind, asset?: SceneAsset, at?: PointXZ) {
     if (!area) return;
@@ -172,18 +176,18 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
     if (asset) try { natural = await sizeOf(asset); } catch { setError(`Model ${asset.name} belum berhasil dimuat. Coba lagi.`); return; }
     setSwapping(false); setDeleting(false); setError("");
     if (swap) {
-      // Ukuran mengikuti tapak lama, proporsi mengikuti model baru.
-      const size = natural ? fitSize(natural, Math.max(swap.width, swap.depth), Math.max(swap.width, swap.depth)) : {};
+      // Model berukuran asli tetap seukuran aslinya; yang lain mengikuti tapak lama.
+      const size = natural ? metric(asset!, natural) ?? fitSize(natural, Math.max(swap.width, swap.depth), Math.max(swap.width, swap.depth)) : {};
       const named = swap.name === assets.find(a => a.id === swap.assetId)?.name || PRESETS.some(p => p.name === swap.name);
       commit({ ...doc, objects: doc.objects.map(o => o.id === swap.id ? { ...o, kind, assetId: asset?.id ?? null, ...size, ...(named ? { name: asset?.name ?? PRESETS.find(p => p.kind === kind)!.name } : {}) } : o) });
       return;
     }
     const next = newSceneObject(kind, { x: 0, z: 0 }, asset?.id ?? null);
-    if (asset && natural) Object.assign(next, { name: asset.name }, fitSize(natural, 14, 14));
+    if (asset && natural) Object.assign(next, { name: asset.name }, metric(asset, natural) ?? fitSize(natural, 14, 14));
     const house = !at && building ? tidyHouses(area).byId.get(building.id) ?? housePlacement(building) : null;
     if (house && building) {
       Object.assign(next, { x: house.x, z: house.z, rotation: wrapDegrees(house.rotation * 180 / Math.PI), replacesBuildingId: building.id });
-      if (natural) Object.assign(next, fitSize(natural, Math.min(80, Math.max(8, house.width)), Math.min(80, Math.max(7, house.depth))));
+      if (asset && natural) Object.assign(next, metric(asset, natural) ?? fitSize(natural, Math.min(80, Math.max(8, house.width)), Math.min(80, Math.max(7, house.depth))));
       else Object.assign(next, { width: Math.min(80, house.width), depth: Math.min(80, house.depth), height: Math.min(40, building.height + 1.2) });
     } else Object.assign(next, at ?? freeSpot(doc, next, controller.current?.center() ?? { x: 0, z: 0 }));
     commit({ ...doc, objects: [...doc.objects, next] }); setSelection({ type: "object", id: next.id });
@@ -284,9 +288,9 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
   function card(asset: SceneAsset) {
     return <button type="button" className={styles.card} key={asset.id} disabled={loading || !area} draggable onDragStart={e => { e.dataTransfer.setData("text/plain", `denah-asset:${asset.id}`); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => void add("model", asset)} aria-pressed={object?.assetId === asset.id}><AssetThumb asset={asset} /><span>{asset.name}</span></button>;
   }
-  const isSimple = (a: SceneAsset) => a.id === "builtin-hall" || a.id.startsWith("builtin-house-");
   const ownAssets = assets.filter(a => !isSimple(a)), simpleAssets = BUILTIN_ASSETS.filter(isSimple);
-  const objectAsset = object?.kind === "model" ? assets.find(a => a.id === object.assetId) : undefined;
+  const realSizeOf = (a?: SceneAsset) => a?.size ? metric(a, a.size) : null;
+  const objectAsset = object?.kind === "model" ? assets.find(a => a.id === object.assetId) : undefined, realSize = realSizeOf(objectAsset);
 
   return <div ref={dialog} className={styles.editor} role="dialog" aria-modal="true" aria-label="Editor kawasan 3D">
     <header className={styles.header}>
@@ -386,6 +390,7 @@ export default function DenahEditor({ locations, onClose }: { locations: Explore
               {slider(`ukuran:${object.id}:${object.width}`, "Ukuran", Math.log(Math.max(0.5, object.width)), Math.log(0.5), Math.log(80), 0.01, v => scaleObject(object, Math.exp(v) / object.width))}
               <button type="button" onClick={() => resize(1.1)} aria-label="Perbesar"><Plus size={16} /></button>
             </div>
+            {realSize && Math.abs(realSize.width - object.width) + Math.abs(realSize.depth - object.depth) + Math.abs(realSize.height - object.height) > 0.1 && <button type="button" className={styles.wideButton} onClick={() => patch(realSize)}><Undo2 size={15} /> Kembali ke ukuran asli</button>}
           </div>
           <div className={styles.control}>
             <div><strong>Arah</strong><span>{Math.round(object.rotation)}°</span></div>

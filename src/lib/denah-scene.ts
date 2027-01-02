@@ -47,6 +47,11 @@ export function fitSize([w, h, d]: [number, number, number], width: number, dept
   const metres = (v: number) => Math.max(0.1, v * scale);
   return { width: metres(w), height: metres(h), depth: metres(d) };
 }
+/** Ukuran asli dalam meter bila masuk akal untuk bangunan, atau null bila satuannya lain. */
+export function trueSize([width, height, depth]: [number, number, number]) {
+  const longest = Math.max(width, depth);
+  return longest >= 3 && longest <= 80 && height >= 0.1 && height <= 40 ? { width: Math.max(0.1, width), height, depth: Math.max(0.1, depth) } : null;
+}
 /** Perbesar atau perkecil semua sisi sekaligus, tanpa melewati batas ukuran denah. */
 export function scaleObject(o: Pick<SceneObject, "width" | "height" | "depth">, factor: number) {
   const max = Math.min(80 / o.width, 40 / o.height, 80 / o.depth), min = Math.max(0.1 / o.width, 0.1 / o.height, 0.1 / o.depth);

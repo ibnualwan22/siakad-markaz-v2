@@ -1,30 +1,21 @@
 [
-  {
-    "id": "builtin-house-a",
-    "name": "Rumah warga A",
-    "url": "/models/markaz/house-a.glb",
-    "bytes": 110480,
-    "vertices": 1870
-  },
-  {
-    "id": "builtin-house-b",
-    "name": "Rumah warga B",
-    "url": "/models/markaz/house-b.glb",
-    "bytes": 77244,
-    "vertices": 1228
-  },
-  {
-    "id": "builtin-house-c",
-    "name": "Rumah warga C",
-    "url": "/models/markaz/house-c.glb",
-    "bytes": 100424,
-    "vertices": 1676
-  },
-  {
-    "id": "builtin-hall",
-    "name": "Gedung aula",
-    "url": "/models/markaz/hall.glb",
-    "bytes": 85932,
-    "vertices": 2780
-  }
+  {"id": "markaz-sakan-al-athos", "name": "Sakan Al-Athos", "url": "/models/markaz/bangunan/sakan-al-athos.glb", "far": "/models/markaz/bangunan/sakan-al-athos.far.glb", "thumb": "/models/markaz/bangunan/sakan-al-athos.png", "bytes": 333340, "vertices": 55027, "size": [7.11, 4.2, 13.58]},
+  {"id": "markaz-sakan-al-haddad", "name": "Sakan Al-Haddad", "url": "/models/markaz/bangunan/sakan-al-haddad.glb", "far": "/models/markaz/bangunan/sakan-al-haddad.far.glb", "thumb": "/models/markaz/bangunan/sakan-al-haddad.png", "bytes": 358508, "vertices": 70850, "size": [19.74, 5.65, 15.53]},
+  {"id": "markaz-sakan-al-jufri", "name": "Sakan Al-Jufri", "url": "/models/markaz/bangunan/sakan-al-jufri.glb", "far": "/models/markaz/bangunan/sakan-al-jufri.far.glb", "thumb": "/models/markaz/bangunan/sakan-al-jufri.png", "bytes": 582668, "vertices": 61992, "size": [7.1, 6.64, 11.43]},
+  {"id": "markaz-sakan-al-kaaf", "name": "Sakan Al-Kaaf", "url": "/models/markaz/bangunan/sakan-al-kaaf.glb", "far": "/models/markaz/bangunan/sakan-al-kaaf.far.glb", "thumb": "/models/markaz/bangunan/sakan-al-kaaf.png", "bytes": 476304, "vertices": 76335, "size": [9.81, 3.22, 10.67]},
+  {"id": "markaz-sakan-ampel", "name": "Sakan Ampel", "url": "/models/markaz/bangunan/sakan-ampel.glb", "far": "/models/markaz/bangunan/sakan-ampel.far.glb", "thumb": "/models/markaz/bangunan/sakan-ampel.png", "bytes": 1281096, "vertices": 80082, "size": [25.9, 9.14, 27.11]},
+  {"id": "markaz-sakan-baalawi", "name": "Sakan Ba'alawi", "url": "/models/markaz/bangunan/sakan-baalawi.glb", "far": "/models/markaz/bangunan/sakan-baalawi.far.glb", "thumb": "/models/markaz/bangunan/sakan-baalawi.png", "bytes": 1188260, "vertices": 86883, "size": [19.21, 6.14, 17.53]},
+  {"id": "markaz-sakan-baharun", "name": "Sakan Baharun & Mediator", "url": "/models/markaz/bangunan/sakan-baharun.glb", "far": "/models/markaz/bangunan/sakan-baharun.far.glb", "thumb": "/models/markaz/bangunan/sakan-baharun.png", "bytes": 1050112, "vertices": 92657, "size": [18.27, 4.89, 30.7]},
+  {"id": "markaz-gedung-markaz", "name": "Gedung Markaz Arabiyah", "url": "/models/markaz/bangunan/gedung-markaz.glb", "far": "/models/markaz/bangunan/gedung-markaz.far.glb", "thumb": "/models/markaz/bangunan/gedung-markaz.png", "bytes": 465596, "vertices": 76610, "size": [22.63, 4.79, 20.56]},
+  {"id": "markaz-kantor-turats", "name": "Kantor Markaz Turats", "url": "/models/markaz/bangunan/kantor-turats.glb", "far": "/models/markaz/bangunan/kantor-turats.far.glb", "thumb": "/models/markaz/bangunan/kantor-turats.png", "bytes": 782152, "vertices": 98243, "size": [8.53, 4.48, 22.71]},
+  {"id": "markaz-mda", "name": "MDA", "url": "/models/markaz/bangunan/mda.glb", "far": "/models/markaz/bangunan/mda.far.glb", "thumb": "/models/markaz/bangunan/mda.png", "bytes": 224808, "vertices": 30586, "size": [18.81, 5.46, 16]},
+  {"id": "markaz-markaz-arabiyah", "name": "Markaz Arabiyah", "url": "/models/markaz/bangunan/markaz-arabiyah.glb", "far": "/models/markaz/bangunan/markaz-arabiyah.far.glb", "thumb": "/models/markaz/bangunan/markaz-arabiyah.png", "bytes": 624228, "vertices": 93610, "size": [12.02, 4.27, 13.15]},
+  {"id": "markaz-markaz-turats", "name": "Markaz Turats", "url": "/models/markaz/bangunan/markaz-turats.glb", "far": "/models/markaz/bangunan/markaz-turats.far.glb", "thumb": "/models/markaz/bangunan/markaz-turats.png", "bytes": 976680, "vertices": 81503, "size": [13.75, 9.89, 16.48]},
+  {"id": "markaz-qoah-baharun", "name": "Qoah Baharun", "url": "/models/markaz/bangunan/qoah-baharun.glb", "far": "/models/markaz/bangunan/qoah-baharun.far.glb", "thumb": "/models/markaz/bangunan/qoah-baharun.png", "bytes": 347832, "vertices": 50708, "size": [14.02, 5.26, 23.73]},
+  {"id": "markaz-qoah-al-muhdlar", "name": "Qoah Baharun & Sakan Al-Muhdlar", "url": "/models/markaz/bangunan/qoah-al-muhdlar.glb", "far": "/models/markaz/bangunan/qoah-al-muhdlar.far.glb", "thumb": "/models/markaz/bangunan/qoah-al-muhdlar.png", "bytes": 697820, "vertices": 66008, "size": [25.79, 5.26, 23.73]},
+  {"id": "markaz-taman-markaz", "name": "Taman Markaz Arabiyah", "url": "/models/markaz/bangunan/taman-markaz.glb", "far": "/models/markaz/bangunan/taman-markaz.far.glb", "thumb": "/models/markaz/bangunan/taman-markaz.png", "bytes": 607604, "vertices": 33578, "size": [14.16, 5.55, 23.47]},
+  {"id": "builtin-house-a", "name": "Rumah warga A", "url": "/models/markaz/house-a.glb", "bytes": 110480, "vertices": 1870},
+  {"id": "builtin-house-b", "name": "Rumah warga B", "url": "/models/markaz/house-b.glb", "bytes": 77244, "vertices": 1228},
+  {"id": "builtin-house-c", "name": "Rumah warga C", "url": "/models/markaz/house-c.glb", "bytes": 100424, "vertices": 1676},
+  {"id": "builtin-hall", "name": "Gedung aula", "url": "/models/markaz/hall.glb", "bytes": 85932, "vertices": 2780}
 ]

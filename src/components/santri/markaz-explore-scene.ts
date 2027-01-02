@@ -5,8 +5,9 @@ import {
   type ExploreArea, type Obstacle, type PointXZ,
 } from "@/lib/markaz-explore";
 
-import { EMPTY_SCENE, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
+import { EMPTY_SCENE, fitSize, objectObstacles, objectRect, sceneSpawn, type SceneAsset, type SceneDocument } from "@/lib/denah-scene";
 import { planLandmarks } from "@/lib/denah-landmarks";
+import { QOAH_ASSET } from "@/lib/denah-real-buildings";
 import { rectPoints } from "@/lib/denah-layout";
 import { TRUNK_WIDTH, planTrees } from "@/lib/denah-trees";
 import { createSurfaces, grainTexture, metreUv } from "./denah-build-kit";
@@ -224,7 +225,6 @@ export function createExploreScene(
     return new Set(plan.landmarks.filter(l => l.banner).map(l => l.id));
   }
 
-  const QOAH_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567215/denah3d-demo/qoah-baharun.glb";
   const MASCOT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567217/denah3d-demo/maskot-elang.glb";
   const CHARACTER_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798567218/denah3d-demo/karakter-peci.glb";
   const CHARACTER_BANAT_URL = "https://res.cloudinary.com/dfc5djh5c/raw/upload/v1798613970/denah3d-demo/karakter-hijab.glb";
@@ -246,37 +246,25 @@ export function createExploreScene(
     action.play();
     return action;
   }
-  /** Qoah Baharun memakai model aslinya, menghadap jalan; maskot elang menyambut di depannya. */
+  /** Titik Qoah Baharun tanpa bangunan dari admin memakai model aslinya; maskot elang menyambut di depannya. */
   function placeQoah(items: ReturnType<typeof planLandmarks>["landmarks"]) {
     if (qoahPlaced) return;
-    const qoah = items.find(l => /baharun/i.test(l.name));
-    if (!qoah) return;
+    const qoah = items.find(l => /baharun/i.test(l.name) && l.kind === "qoah"), own = qoah?.objectId ? layout.objects.find(o => o.id === qoah.objectId) : null;
+    const body = own ? objectRect(own) : qoah?.body; if (!qoah || !body) return;
     qoahPlaced = true;
-    // Pin Qoah menempel pada objek aula buatan admin, jadi body landmark kosong;
-    // pakai kotak objek itu sebagai tapak model aslinya.
-    const aula = layout.objects.find(o => /gedung aula/i.test(o.name));
-    const body = qoah.body ?? (aula ? { x: aula.x, z: aula.z, width: aula.width, depth: aula.depth, rotation: (aula.rotation ?? 0) * Math.PI / 180 } : { x: 0, z: 0, width: 18, depth: 14, rotation: 0 });
+    const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) }, loader = createModelLoader();
     const root = qoah.buildingId !== null ? landmarks.get(qoah.buildingId) : null;
-    if (root) root.visible = false;
-    const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) };
-    const loader = createModelLoader();
-    loader.loadAsync(QOAH_URL).then(gltf => {
-      if (disposed) return;
-      const obj = gltf.scene;
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const s = Math.min(body.width / (size.x || 1), (body.depth + 6) / (size.z || 1));
-      obj.scale.multiplyScalar(s);
-      const c = box.getCenter(new THREE.Vector3());
-      const wrap = new THREE.Group();
-      obj.position.set(-c.x * s, -box.min.y * s, -c.z * s);
-      wrap.add(obj);
-      wrap.position.set(body.x, 0, body.z);
-      wrap.rotation.y = body.rotation;
-      wrap.traverse(n => { n.receiveShadow = true; });
-      scene.add(wrap); collisionMeshes.push(wrap);
-      shadowAt.x = Infinity;
-    }).catch(() => { if (root) root.visible = true; qoahPlaced = false; });
+    if (!own) {
+      if (root) root.visible = false;
+      loader.loadAsync(QOAH_ASSET.url).then(gltf => {
+        if (disposed) return;
+        const wrap = new THREE.Group(), size = fitSize(QOAH_ASSET.size!, body.width, body.depth + 6);
+        gltf.scene.scale.setScalar(size.width / QOAH_ASSET.size![0]); wrap.add(gltf.scene);
+        wrap.position.set(body.x, 0, body.z); wrap.rotation.y = body.rotation;
+        wrap.traverse(n => { n.castShadow = n.receiveShadow = true; });
+        scene.add(wrap); shadowAt.x = Infinity;
+      }).catch(() => { if (root) root.visible = true; qoahPlaced = false; });
+    }
     loader.loadAsync(MASCOT_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
@@ -420,7 +408,7 @@ export function createExploreScene(
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     boundary.rotation.x = -Math.PI / 2; boundary.position.y = 0.05; scene.add(boundary);
     custom.viewFrom(position);
-    custom.sync(layout.objects.filter(o => !/gedung aula/i.test(o.name)), assets); scene.add(custom.group); collisionMeshes.push(custom.group);
+    custom.sync(layout.objects, assets); scene.add(custom.group); collisionMeshes.push(custom.group);
     character = createCharacter(); scene.add(character.avatar, markers); loadCharacterModel();
     resize(); observer.observe(host);
     window.addEventListener("keydown", keyDown); window.addEventListener("keyup", keyUp);

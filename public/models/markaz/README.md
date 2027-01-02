@@ -1,6 +1,9 @@
 # Aset Jelajah Markaz
 
-Model dan preview: Kenney (https://kenney.nl), CC0 1.0.
+Folder `bangunan/` berisi 15 bangunan asli Markaz dari model milik pengguna (Januari 2027),
+dikecilkan dengan `scripts/prepare-denah-models.ts`. Lihat `docs/denah-editor-3d.md`.
+
+Model dan preview selain folder itu: Kenney (https://kenney.nl), CC0 1.0.
 Lisensi asli masing-masing paket disertakan dalam direktori ini.
 
 | Berkas | Paket resmi | Model asal |

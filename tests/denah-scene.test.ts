@@ -56,7 +56,7 @@ test("unknown buildings, absent uploaded assets, and excessive model load are re
   const model = newSceneObject("model", { x: 0, z: 0 }, "asset1");
   assert.throws(() => validateSceneReferences({ ...scene(), objects: [model] }, area, [], false), /tidak tersedia/);
   const asset: SceneAsset = { id: "asset1", name: "model", url: "/test.glb", bytes: 100, vertices: 100000 };
-  assert.throws(() => validateSceneReferences({ ...scene(), objects: [model, model, model, model] }, area, [asset], false), /terlalu berat/);
+  assert.throws(() => validateSceneReferences({ ...scene(), objects: Array.from({ length: 16 }, () => model) }, area, [asset], false), /terlalu berat/);
 });
 test("valid self-contained GLB is accepted and reports rendered vertex count", () => {
   assert.deepEqual(validateGlb(glb()), { vertices: 3 });

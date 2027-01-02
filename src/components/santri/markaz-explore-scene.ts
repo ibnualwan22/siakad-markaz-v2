@@ -11,9 +11,9 @@ import { rectPoints } from "@/lib/denah-layout";
 import { TRUNK_WIDTH, planTrees } from "@/lib/denah-trees";
 import { createSurfaces, grainTexture, metreUv } from "./denah-build-kit";
 import { createCharacter } from "./denah-character";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createHouseLayer } from "./denah-house-layer";
 import { createLandmarkLayer } from "./denah-landmark-layer";
+import { createModelLoader } from "./denah-model-loader";
 import { createObjectLayer } from "./denah-objects";
 import { createTreeLayer } from "./denah-tree-layer";
 
@@ -128,7 +128,7 @@ export function createExploreScene(
   const custom = createObjectLayer(() => {
     custom.group.traverse(node => { node.castShadow = node.receiveShadow = true; });
     shadowAt.x = Infinity;
-  }, onAssetError);
+  }, onAssetError, "building");
   let houses: ReturnType<typeof createHouseLayer> | undefined;
   const surfaces = createSurfaces(), landmarks = createLandmarkLayer(surfaces), trees = createTreeLayer();
   let slowFrames = 0, sampled = 0, detail = 2;
@@ -259,7 +259,7 @@ export function createExploreScene(
     const root = qoah.buildingId !== null ? landmarks.get(qoah.buildingId) : null;
     if (root) root.visible = false;
     const dir = { x: Math.sin(body.rotation), z: Math.cos(body.rotation) };
-    const loader = new GLTFLoader();
+    const loader = createModelLoader();
     loader.loadAsync(QOAH_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
@@ -294,7 +294,7 @@ export function createExploreScene(
   /** Karakter santri: banat memakai model hijab kuning, banin anak peci; karakter bawaan jadi cadangan sampai model termuat. */
   function loadCharacterModel() {
     const banat = gender === "BANAT";
-    new GLTFLoader().loadAsync(banat ? CHARACTER_BANAT_URL : CHARACTER_URL).then(gltf => {
+    createModelLoader().loadAsync(banat ? CHARACTER_BANAT_URL : CHARACTER_URL).then(gltf => {
       if (disposed) return;
       const obj = gltf.scene;
       fitHeight(obj, 1.65);
@@ -368,7 +368,7 @@ export function createExploreScene(
     camera.position.lerp(desired, snapCamera || hit ? 1 : 1 - Math.exp(-14 * dt));
     camera.lookAt(cameraTarget); snapCamera = false;
     if (now - lastStatus > 120 || !lastStatus) {
-      lastStatus = now;
+      lastStatus = now; custom.viewFrom(position);
       const near = [...pois].sort((a, b) => Math.hypot(a.x - position.x, a.z - position.z) - Math.hypot(b.x - position.x, b.z - position.z));
       pois.forEach(p => { p.marker.visible = near.slice(0, 2).includes(p) && Math.hypot(p.x - position.x, p.z - position.z) < 65; });
       const first = near[0], d = first ? Math.hypot(first.x - position.x, first.z - position.z) : Infinity;
@@ -419,6 +419,7 @@ export function createExploreScene(
 
     const boundary = new THREE.Mesh(new THREE.RingGeometry(EXPLORE_RADIUS - 0.5, EXPLORE_RADIUS + 0.5, 128), new THREE.MeshBasicMaterial({ color: 0xc7a765, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
     boundary.rotation.x = -Math.PI / 2; boundary.position.y = 0.05; scene.add(boundary);
+    custom.viewFrom(position);
     custom.sync(layout.objects.filter(o => !/gedung aula/i.test(o.name)), assets); scene.add(custom.group); collisionMeshes.push(custom.group);
     character = createCharacter(); scene.add(character.avatar, markers); loadCharacterModel();
     resize(); observer.observe(host);
